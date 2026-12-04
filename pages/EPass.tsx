@@ -1135,8 +1135,8 @@ export default function EPass() {
                 fontSize: 12, color: 'var(--blue)', marginBottom: 10, fontWeight: 600,
               }}>⏳ {uploadMsg}</div>
             )}
-            <button className="btn-teal" onClick={handleSubmit} disabled={submitting}>
-              {submitting ? 'Submitting…' : '✓ SUBMIT FOR VERIFICATION'}
+            <button className="btn-teal" disabled style={{ opacity: 0.6, cursor: 'not-allowed' }}>
+              🚧 COMING SOON
             </button>
             <div style={{ textAlign: 'center', fontSize: 11, color: 'var(--mute)', marginTop: 10, lineHeight: 1.5 }}>
               {isStreeShakti

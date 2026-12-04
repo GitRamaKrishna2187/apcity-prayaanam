@@ -610,15 +610,10 @@ export default function Tickets() {
           <ErrBox />
 
           <div style={{ margin: '0 14px 14px', background: 'white', borderRadius: 12, padding: 16, boxShadow: 'var(--shadow)' }}>
-            <a href={upiLink} style={{ textDecoration: 'none' }}>
-              <button className="btn-teal">📲 PAY ₹{pending.total} VIA UPI</button>
-            </a>
-            <div style={{ fontSize: 11, color: 'var(--mute)', margin: '10px 0', textAlign: 'center' }}>
-              Opens GPay, PhonePe or any UPI app on this phone. Return here afterwards.
+            <button className="btn-primary" disabled style={{ opacity: 0.6, cursor: 'not-allowed' }}>🚧 COMING SOON</button>
+            <div style={{ fontSize: 11, color: 'var(--mute)', margin: '10px 0 0', textAlign: 'center' }}>
+              Online ticket payment is not live yet.
             </div>
-            <button className="btn-primary" onClick={confirmPayment} disabled={busy}>
-              {busy ? 'Confirming…' : '✓ I HAVE PAID — ISSUE TICKET'}
-            </button>
           </div>
 
           <div style={{

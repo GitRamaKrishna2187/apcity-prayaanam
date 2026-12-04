@@ -11,7 +11,6 @@ interface Stop { stop_name: string; city: string }
 interface Announcement { id: string; message: string; type: string }
 interface RecentSearch { from: string; to: string; date: string; count: number }
 
-const POPULAR_ROUTES = ['900R','400','38J','10K','60R','500P','99K','6H']
 const RECENT_KEY = 'apcity-recent-searches'
 
 export default function Home() {
@@ -89,14 +88,9 @@ export default function Home() {
   }
 
   function search() {
-    if (mode === 'route') {
-      if (!routeNo.trim()) return
-      nav(`/buses?route=${routeNo.trim().toUpperCase()}`)
-    } else {
-      if (!from.trim() || !to.trim()) return
-      saveRecent(from.trim(), to.trim())
-      nav(`/buses?from=${encodeURIComponent(from.trim())}&to=${encodeURIComponent(to.trim())}`)
-    }
+    if (!from.trim() || !to.trim()) return
+    saveRecent(from.trim(), to.trim())
+    nav(`/buses?from=${encodeURIComponent(from.trim())}&to=${encodeURIComponent(to.trim())}`)
   }
 
   function pickRecent(r: RecentSearch) {
@@ -137,23 +131,9 @@ export default function Home() {
         {/* SEARCH CARD */}
         <div style={{ background: 'white', borderRadius: 12, padding: 14, position: 'relative', boxShadow: '0 8px 32px rgba(13,43,94,0.15)' }}>
 
-          {/* Mode toggle */}
-          <div style={{ display: 'flex', background: '#F4F6FA', borderRadius: 8, padding: 3, marginBottom: 12 }}>
-            {(['stops', 'route'] as const).map(m => (
-              <button key={m} onClick={() => setMode(m)} style={{
-                flex: 1, padding: '7px 0', borderRadius: 6, border: 'none', cursor: 'pointer',
-                fontSize: 13, fontWeight: 600, transition: 'all 0.2s',
-                background: mode === m ? 'white' : 'transparent',
-                color: mode === m ? 'var(--blue)' : 'var(--mute)',
-                boxShadow: mode === m ? '0 1px 4px rgba(0,0,0,0.12)' : 'none',
-              }}>
-                {m === 'stops' ? t('byStops') : t('byRoute')}
-              </button>
-            ))}
-          </div>
 
-          {mode === 'stops' ? (
-            <>
+          {/* Search by stops only */}
+          <>
               {/* FROM */}
               <div style={{ position: 'relative', marginBottom: 8 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -209,26 +189,6 @@ export default function Home() {
                 )}
               </div>
             </>
-          ) : (
-            <>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
-                <div style={{ width: 32, height: 32, borderRadius: 8, background: 'var(--light)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 16, fontWeight: 700, color: 'var(--blue)', flexShrink: 0 }}>#</div>
-                <input className="form-input" value={routeNo}
-                  onChange={e => setRouteNo(e.target.value.toUpperCase())}
-                  placeholder={t('routeNo')}
-                  style={{ flex: 1, fontFamily: 'Rajdhani,sans-serif', fontSize: 18, fontWeight: 600, letterSpacing: 1 }}
-                  onKeyDown={e => e.key === 'Enter' && search()} />
-              </div>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
-                {POPULAR_ROUTES.map(r => (
-                  <button key={r} onClick={() => setRouteNo(r)} style={{
-                    padding: '5px 12px', borderRadius: 20, border: '1.5px solid #D1DCF0',
-                    fontSize: 12, fontWeight: 600, color: 'var(--blue)', background: 'var(--light)', cursor: 'pointer',
-                  }}>{r}</button>
-                ))}
-              </div>
-            </>
-          )}
 
           <button className="btn-primary" onClick={search} style={{ marginTop: 10 }}>
             🔍 {t('searchBuses')}
@@ -334,7 +294,7 @@ export default function Home() {
                   <span style={{ fontSize: 18 }}>🔄</span>
                   <div style={{ flex: 1 }}>
                     <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)' }}>{r.from} → {r.to}</div>
-                    <div style={{ fontSize: 11, color: 'var(--mute)', marginTop: 2 }}>{r.date} • {r.count} buses found</div>
+                    <div style={{ fontSize: 11, color: 'var(--mute)', marginTop: 2 }}>{r.date}</div>
                   </div>
                   <span style={{ fontSize: 12, color: 'var(--blue)', fontWeight: 600 }}>→</span>
                 </button>
@@ -342,31 +302,6 @@ export default function Home() {
             </div>
           </>
         )}
-
-        {/* Popular routes */}
-        <div style={{ padding: '14px 14px 8px', fontSize: 12, fontWeight: 600, color: 'var(--mute)', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
-          Popular Routes — Vizag
-        </div>
-        <div style={{ padding: '0 14px 14px', display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-          {[
-            { no: '900R', name: 'RTC → Rushikonda' },
-            { no: '400',  name: 'RTC → Gajuwaka' },
-            { no: '38J',  name: 'Bheemunipatnam → Steel Plant' },
-            { no: '60R',  name: 'Simhachalam → MVP Colony' },
-            { no: '22C',  name: 'RTC → Airport' },
-            { no: '10K',  name: 'RTC → Maddilapalem' },
-          ].map(r => (
-            <button key={r.no} onClick={() => nav(`/buses?route=${r.no}`)} style={{
-              background: 'white', borderRadius: 10, padding: '10px 12px',
-              display: 'flex', alignItems: 'center', gap: 8,
-              boxShadow: 'var(--shadow)', border: '1.5px solid #EEF2F8', cursor: 'pointer',
-              width: 'calc(50% - 4px)', textAlign: 'left',
-            }}>
-              <div style={{ background: 'var(--blue)', color: 'white', fontFamily: 'Rajdhani,sans-serif', fontSize: 13, fontWeight: 700, padding: '2px 8px', borderRadius: 6, minWidth: 40, textAlign: 'center' }}>{r.no}</div>
-              <div style={{ fontSize: 11, color: 'var(--mute)', lineHeight: 1.3 }}>{r.name}</div>
-            </button>
-          ))}
-        </div>
 
         <div style={{ height: 20 }} />
       </div>
