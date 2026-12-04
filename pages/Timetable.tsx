@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useLang } from '../i18n/LanguageContext'
-import { getRtConfig, fetchAllLive, ageLabel, type AnyLiveBus } from '../lib/tracking'
+import { getRtConfig, fetchAllLive, ageLabel, LIVE_WINDOW_S, type AnyLiveBus } from '../lib/tracking'
 import StatusBar from './StatusBar'
 
 // Timetable from the reclaim.city APSRTC GTFS (ODbL 1.0, © reclaim.city contributors):
@@ -24,6 +24,7 @@ function countdown(diff: number): string {
   if (diff < 60) return `${diff} min`
   return `${Math.floor(diff / 60)}h ${diff % 60}m`
 }
+const isFresh = (b: AnyLiveBus) => (Date.now() - new Date(b.feed_ts).getTime()) / 1000 < LIVE_WINDOW_S
 const natural = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true })
 
 export default function Timetable() {
@@ -64,7 +65,7 @@ export default function Timetable() {
   const live = useMemo(() => allLive.filter(b => b.route_id === selId).sort((a, b) => b.feed_ts.localeCompare(a.feed_ts)), [allLive, selId])
   const liveCount = useMemo(() => {
     const m: Record<string, number> = {}
-    for (const b of allLive) if (b.route_id && (Date.now() - new Date(b.feed_ts).getTime()) < 1800000) m[b.route_id] = (m[b.route_id] || 0) + 1
+    for (const b of allLive) if (b.route_id && isFresh(b)) m[b.route_id] = (m[b.route_id] || 0) + 1
     return m
   }, [allLive])
   const liveByTrip = useMemo(() => {
@@ -187,17 +188,19 @@ export default function Timetable() {
 
               {live.length > 0 && (
                 <div style={{ marginBottom: 10 }}>
-                  <div style={{ fontSize: 10, fontWeight: 700, color: '#1A7A4A', textTransform: 'uppercase' as const, letterSpacing: 0.5, marginBottom: 6 }}>● Live now · tap a bus to track it</div>
+                  <div style={{ fontSize: 10, fontWeight: 700, color: live.some(isFresh) ? '#1A7A4A' : 'var(--mute)', textTransform: 'uppercase' as const, letterSpacing: 0.5, marginBottom: 6 }}>
+                    {live.some(isFresh) ? '● Live now' : 'Last seen'} · tap a bus to see where it is
+                  </div>
                   <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 2 }}>
                     {live.map(b => {
-                      const fresh = (Date.now() - new Date(b.feed_ts).getTime()) < 300000
+                      const fresh = isFresh(b)
                       return (
                         <button key={b.id} onClick={() => openBus(b.registration)} style={{
                           flexShrink: 0, padding: '6px 10px', borderRadius: 10, cursor: 'pointer', textAlign: 'left' as const,
                           border: `1.5px solid ${fresh ? '#1A7A4A' : '#D1D5DB'}`, background: fresh ? '#E8F5E9' : '#F8F8F8',
                         }}>
                           <div style={{ fontFamily: 'Rajdhani,sans-serif', fontSize: 13, fontWeight: 700, color: fresh ? '#1A7A4A' : 'var(--text)' }}>{b.registration}</div>
-                          <div style={{ fontSize: 10, color: 'var(--mute)' }}>Last updated {ageLabel(b.feed_ts)}</div>
+                          <div style={{ fontSize: 10, color: fresh ? 'var(--mute)' : '#9A6700' }}>{fresh ? 'Last updated' : 'Last seen'} {ageLabel(b.feed_ts)}</div>
                         </button>
                       )
                     })}
@@ -205,7 +208,7 @@ export default function Timetable() {
                 </div>
               )}
               {live.length === 0 && allLive.length > 0 && (
-                <div style={{ fontSize: 11, color: 'var(--mute)', marginBottom: 10 }}>No live bus reporting on this route right now.</div>
+                <div style={{ fontSize: 11, color: 'var(--mute)', marginBottom: 10 }}>No bus has reported on this route recently.</div>
               )}
 
               {next && (
@@ -235,7 +238,7 @@ export default function Timetable() {
               {trips.map(([dep, arr, tid], idx) => {
                 const lb       = liveByTrip[tid]
                 const inProg   = dep <= now && now <= arr
-                const running  = !!lb
+                const running  = !!lb && isFresh(lb)
                 const departed = !running && !inProg && dep < now
                 const diff     = dep - now
                 const isN      = !running && !inProg && !departed && diff <= 90
@@ -264,13 +267,16 @@ export default function Timetable() {
                       </div>
                       <div style={{ flex: 1 }}>
                         <div style={{ fontSize: 11, color: 'var(--mute)' }}>Daily</div>
-                        {lb && <div style={{ fontSize: 11, fontWeight: 600, color: '#1A7A4A' }}>{lb.registration} · Last updated {ageLabel(lb.feed_ts)}</div>}
+                        {lb && running && <div style={{ fontSize: 11, fontWeight: 600, color: '#1A7A4A' }}>{lb.registration} · Last updated {ageLabel(lb.feed_ts)}</div>}
+                        {lb && !running && <div style={{ fontSize: 11, fontWeight: 600, color: '#9A6700' }}>{lb.registration} · Last seen {ageLabel(lb.feed_ts)}</div>}
                         {!lb && inProg && <div style={{ fontSize: 11, color: 'var(--mute)' }}>Scheduled now · no live data</div>}
                         {isN && <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--blue)' }}>Next bus</div>}
                       </div>
                       <div style={{ textAlign: 'right' as const, flexShrink: 0 }}>
                         {running ? (
                           <div style={{ background: '#1A7A4A', color: 'white', fontSize: 10, fontWeight: 700, padding: '3px 8px', borderRadius: 20 }}>● LIVE ›</div>
+                        ) : lb ? (
+                          <div style={{ fontSize: 10, color: '#9A6700', fontWeight: 700 }}>Last seen ›</div>
                         ) : inProg ? (
                           <div style={{ fontSize: 10, color: '#9CA3AF', fontWeight: 600 }}>No GPS</div>
                         ) : departed ? (

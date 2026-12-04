@@ -42,7 +42,10 @@ interface StopCoord {
 }
 
 // Route 2047 stays disabled even if the config row cannot be read.
-const FALLBACK: RtConfig = { enabled: false, disabledRoutes: ['2047'], staleAfterS: 120, offlineAfterS: 1800 }
+// The reclaim.city feed reports each bus roughly every 8 min (90th percentile ~17 min), so a bus is
+// "live" if it reported within 15 min. Anything older is "last seen" (parked, tracker off or trip ended).
+export const LIVE_WINDOW_S = 900
+const FALLBACK: RtConfig = { enabled: false, disabledRoutes: ['2047'], staleAfterS: LIVE_WINDOW_S, offlineAfterS: 1800 }
 let cache: { at: number; cfg: RtConfig } | null = null
 
 export async function getRtConfig(): Promise<RtConfig> {
@@ -58,7 +61,7 @@ export async function getRtConfig(): Promise<RtConfig> {
     const cfg: RtConfig = {
       enabled: rt?.enabled === true,
       disabledRoutes: Array.isArray(dis) ? (dis as string[]).map(String) : FALLBACK.disabledRoutes,
-      staleAfterS: rt?.stale_after_s ?? 120,
+      staleAfterS: Math.max(rt?.stale_after_s ?? 0, LIVE_WINDOW_S),
       offlineAfterS: rt?.offline_after_s ?? 1800,
     }
     cache = { at: Date.now(), cfg }
