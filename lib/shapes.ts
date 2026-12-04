@@ -9,7 +9,7 @@ export interface GShape {
   p: [number, number][]           // polyline [lat, lon]
   s: [string, number, number][]   // stops [name, lat, lon] in order
 }
-interface ShapeFile { shapes: Record<string, GShape>; trips: Record<string, string> }
+export interface ShapeFile { routes: Record<string, [string, string]>; shapes: Record<string, GShape>; trips: Record<string, string> }
 
 let cache: Promise<ShapeFile | null> | null = null
 export function loadShapes(): Promise<ShapeFile | null> {
@@ -36,20 +36,55 @@ export function nearestVertex(pts: [number, number][], lat: number, lon: number)
   return { i: best, d2: bd }
 }
 
-/** The shape a bus is running: by its trip id, else the closest shape of the given routes. */
+const M_LAT = 111320
+/** Distance (m) from a point to a polyline, plus the nearest point on it. */
+export function distToShape(pts: [number, number][], lat: number, lon: number): { d: number; at: [number, number] } {
+  const c = Math.cos((lat * Math.PI) / 180)
+  const px = lon * M_LAT * c, py = lat * M_LAT
+  let best = Infinity
+  let at: [number, number] = pts[0] || [lat, lon]
+  for (let i = 0; i < pts.length - 1; i++) {
+    const ax = pts[i][1] * M_LAT * c, ay = pts[i][0] * M_LAT
+    const bx = pts[i + 1][1] * M_LAT * c, by = pts[i + 1][0] * M_LAT
+    const dx = bx - ax, dy = by - ay
+    const L = dx * dx + dy * dy
+    const u = L === 0 ? 0 : Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / L))
+    const d = Math.hypot(px - ax - u * dx, py - ay - u * dy)
+    if (d < best) { best = d; at = [pts[i][0] + u * (pts[i + 1][0] - pts[i][0]), pts[i][1] + u * (pts[i + 1][1] - pts[i][1])] }
+  }
+  return { d: best, at }
+}
+
+/**
+ * The line a bus is running. Trip id gives the scheduled variant; if the bus is far from it
+ * (wrong trip / other direction) the closest variant of the same route wins instead.
+ */
 export function pickShape(
   f: ShapeFile, tripId: string | null | undefined, routeIds: string[], lat?: number, lon?: number,
 ): GShape | null {
-  if (tripId && f.trips[tripId] && f.shapes[f.trips[tripId]]) return f.shapes[f.trips[tripId]]
-  const cands = Object.values(f.shapes).filter(s => routeIds.includes(s.r))
-  if (cands.length === 0) return null
-  if (lat == null || lon == null) return cands[0]
-  let best = cands[0], bd = Infinity
+  const byTrip = tripId && f.trips[tripId] ? f.shapes[f.trips[tripId]] : null
+  const ids = routeIds.length ? routeIds : byTrip ? [byTrip.r] : []
+  const cands = Object.values(f.shapes).filter(s => ids.includes(s.r))
+  if (lat == null || lon == null) return byTrip || cands[0] || null
+  if (byTrip && distToShape(byTrip.p, lat, lon).d <= 150) return byTrip
+  let best: GShape | null = byTrip, bd = byTrip ? distToShape(byTrip.p, lat, lon).d : Infinity
   for (const s of cands) {
-    const d = nearestVertex(s.p, lat, lon).d2
+    const d = distToShape(s.p, lat, lon).d
     if (d < bd) { bd = d; best = s }
   }
   return best
+}
+
+/** Show the bus on the road line when it is within maxM of it (GTFS lines are coarse; GPS is noisy). */
+export function snapToShape(shape: GShape | null, lat: number, lon: number, maxM = 600): [number, number] {
+  if (!shape) return [lat, lon]
+  const r = distToShape(shape.p, lat, lon)
+  return r.d <= maxM ? r.at : [lat, lon]
+}
+
+export function routeInfo(f: ShapeFile | null, routeId: string | null | undefined): { code: string; name: string } | null {
+  const r = routeId && f ? f.routes[routeId] : null
+  return r ? { code: r[0], name: r[1] } : null
 }
 
 /** 1-based index of the last stop the bus has reached, by position along the line. */

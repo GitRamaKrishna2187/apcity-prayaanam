@@ -3,7 +3,8 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useLang } from '../i18n/LanguageContext'
 import { supabase } from '../lib/supabase'
 import StatusBar from './StatusBar'
-import { getRtConfig, isRouteDisabled, fetchLiveBuses, getMappedRoutes, RT_ATTRIBUTION_URL } from '../lib/tracking'
+import { getRtConfig, isRouteDisabled, fetchLiveBuses, fetchAllLive, getGtfsToApp, gtfsLabel, getMappedRoutes, RT_ATTRIBUTION_URL } from '../lib/tracking'
+import { loadShapes, routeInfo } from '../lib/shapes'
 
 interface BusRow {
   id: string
@@ -32,6 +33,7 @@ interface RouteGroup {
   distance_km: number
   duration_mins: number
   buses: BusRow[]
+  feed_id?: string          // set for routes that exist only in the reclaim.city feed (no app route)
 }
 
 const BUS_TYPE_LABELS: Record<string, string> = {
@@ -271,6 +273,35 @@ export default function Buses() {
       // Feed ON: keep every matched route, even with no live bus, so search and the list never hide a route.
       }).filter(g => cfg.enabled || g.buses.length > 0)
 
+      // Feed ON: also list every bus the reclaim.city feed has on routes the app doesn't have,
+      // labelled exactly as in the reclaim app (route code + name from the GTFS data).
+      if (cfg.enabled && !routeParam && !(fromParam && toParam)) {
+        try {
+          const [all, toApp, sf] = await Promise.all([fetchAllLive(cfg), getGtfsToApp(), loadShapes()])
+          const byRoute: Record<string, typeof all> = {}
+          for (const b of all) {
+            if (!b.route_id || toApp[b.route_id]) continue
+            ;(byRoute[b.route_id] ||= []).push(b)
+          }
+          const feedGroups: RouteGroup[] = Object.entries(byRoute).map(([rid, list]) => {
+            const info = routeInfo(sf, rid) || gtfsLabel(rid)
+            list.sort((a, b) => new Date(b.feed_ts).getTime() - new Date(a.feed_ts).getTime())
+            return {
+              route_no: info.code, route_name: info.name, from_stop: info.name, to_stop: '',
+              bus_type: 'city_ordinary', ac: false, depot: list[0].depot || '', capacity: 0, fleet_size: list.length,
+              distance_km: 0, duration_mins: 0, feed_id: rid,
+              buses: list.map(b => ({
+                id: b.id, registration: b.registration, route_no: info.code, status: 'running', current_stop_index: 0,
+                seats_occupied: 0, departure_time: '', arrival_time: '', delay_mins: 0, last_gps_update: b.feed_ts,
+                track_state: b.track_state, lat: b.lat, lon: b.lon,
+              })),
+            }
+          })
+          feedGroups.sort((a, b) => new Date(b.buses[0].last_gps_update || 0).getTime() - new Date(a.buses[0].last_gps_update || 0).getTime())
+          grouped.push(...feedGroups)
+        } catch (e) { console.error(e) }
+      }
+
       setGroups(grouped)
       setLastSync(0)
     } catch (e) {
@@ -297,7 +328,7 @@ export default function Buses() {
 
   const browsingAll = !routeParam && !(fromParam && toParam) && !routeSearch.trim()
   const filtered = groups.filter(g => {
-    if (rtOn && browsingAll && g.buses.length === 0 && !mapped.has(g.route_no)) return false
+    if (rtOn && browsingAll && g.buses.length === 0) return false
     if (typeFilter !== 'all' && g.bus_type !== typeFilter) return false
     if (quickFilter === 'express') return g.bus_type === 'metro_express' || g.bus_type === 'metro_luxury'
     // Route number search bar filter
@@ -394,7 +425,7 @@ export default function Buses() {
       {rtOn && (
         <div style={{ padding: '10px 14px 0' }}>
           <button onClick={() => nav('/map')} style={{ width: '100%', padding: '11px 14px', borderRadius: 10, border: 'none', background: 'var(--blue)', color: 'white', fontSize: 13, fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, boxShadow: 'var(--shadow)' }}>
-            🗺️ {t('mapTitle')}
+            🗺️ {t('liveMap')}
           </button>
         </div>
       )}
@@ -461,6 +492,43 @@ export default function Buses() {
             group.buses.find(b => b.status === 'running') ||
             group.buses[0]
           const isExpanded = expanded[group.route_no]
+
+          // Route that exists only in the reclaim.city feed (no matching app route)
+          if (group.feed_id) {
+            const gKey = `feed:${group.feed_id}`
+            const open = expanded[gKey]
+            const go = () => nav(`/map?route=${encodeURIComponent(group.feed_id as string)}`)
+            return (
+              <div key={gKey} style={{ background: 'white', borderRadius: 12, margin: '0 14px 12px', boxShadow: 'var(--shadow)', overflow: 'hidden', cursor: 'pointer' }} onClick={go}>
+                <div style={{ padding: '12px 14px 10px', display: 'flex', alignItems: 'flex-start', gap: 10 }}>
+                  <div style={{ background: 'var(--blue)', color: 'white', fontFamily: 'Rajdhani,sans-serif', fontSize: 17, fontWeight: 700, padding: '3px 10px', borderRadius: 8, minWidth: 56, textAlign: 'center', flexShrink: 0 }}>{group.route_no}</div>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{group.route_name}</div>
+                    <div style={{ fontSize: 11, color: 'var(--mute)', marginTop: 2 }}>{group.buses.length} {group.buses.length === 1 ? 'bus' : 'buses'}{group.depot ? ` · ${group.depot}` : ''}</div>
+                  </div>
+                </div>
+                <div style={{ padding: '8px 14px 10px', background: 'var(--gray)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text)' }}>{t('lastUpdated')} {staleLabel(group.buses[0])}</div>
+                  <button onClick={e => { e.stopPropagation(); go() }}
+                    style={{ background: 'var(--blue)', color: 'white', border: 'none', borderRadius: 6, padding: '5px 12px', fontSize: 12, fontWeight: 600, cursor: 'pointer', marginLeft: 10 }}>View →</button>
+                </div>
+                {group.buses.length > 1 && (
+                  <div style={{ borderTop: '1px solid #F0F4FA' }}>
+                    <button onClick={e => { e.stopPropagation(); setExpanded(prev => ({ ...prev, [gKey]: !prev[gKey] })) }}
+                      style={{ width: '100%', padding: '8px 14px', background: 'none', border: 'none', cursor: 'pointer', display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'var(--mute)', fontWeight: 600 }}>
+                      <span>🚌 {group.buses.length} BUSES</span><span>{open ? '▲ Hide' : '▼ Show all'}</span>
+                    </button>
+                    {open && group.buses.map((bus, idx) => (
+                      <div key={bus.id} style={{ padding: '7px 14px', background: idx % 2 === 0 ? 'white' : 'var(--gray)', display: 'flex', gap: 8, borderTop: '1px solid #F0F4FA' }}>
+                        <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text)', minWidth: 100 }}>{bus.registration}</div>
+                        <div style={{ fontSize: 11, color: 'var(--mute)' }}>{t('lastUpdated')} {staleLabel(bus)}</div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )
+          }
 
           return (
             <div key={group.route_no} style={{ background: 'white', borderRadius: 12, margin: '0 14px 12px', boxShadow: 'var(--shadow)', overflow: 'hidden', border: '1.5px solid transparent', cursor: 'pointer', transition: 'border-color 0.2s' }}

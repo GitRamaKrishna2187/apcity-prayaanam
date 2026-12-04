@@ -4,7 +4,7 @@ import { useLang } from '../i18n/LanguageContext'
 import { supabase } from '../lib/supabase'
 import StatusBar from './StatusBar'
 import LiveMap from './LiveMap'
-import { loadShapes, pickShape, currentStopOnShape } from '../lib/shapes'
+import { loadShapes, pickShape, snapToShape, currentStopOnShape } from '../lib/shapes'
 import { getRtConfig, isRouteDisabled, fetchLiveBuses, nearestStopIndex, getGtfsIdsForApp, ageLabel, gtfsLabel, RT_ATTRIBUTION_URL } from '../lib/tracking'
 
 interface Stop {
@@ -423,7 +423,9 @@ export default function BusDetail() {
       : shape && selBus.lat != null && selBus.lon != null ? currentStopOnShape(shape, selBus.lat, selBus.lon)
       : currentIdx
     const mapBuses = buses.map(b => ({
-      id: b.id, registration: b.registration, lat: b.lat, lon: b.lon,
+      id: b.id, registration: b.registration,
+      lat: b.lat != null && b.lon != null ? snapToShape(shape, b.lat, b.lon)[0] : b.lat,
+      lon: b.lat != null && b.lon != null ? snapToShape(shape, b.lat, b.lon)[1] : b.lon,
       track_state: b.track_state, last_gps_update: b.last_gps_update,
       tip: `${b.registration} · ${ageLabel(b.last_gps_update)}`,
     }))

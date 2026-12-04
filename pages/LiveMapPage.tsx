@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useLang } from '../i18n/LanguageContext'
 import StatusBar from './StatusBar'
 import LiveMap from './LiveMap'
-import { loadShapes, pickShape } from '../lib/shapes'
+import { loadShapes, pickShape, snapToShape, routeInfo } from '../lib/shapes'
 import {
   getRtConfig, fetchAllLive, getGtfsToApp, ageLabel, gtfsLabel, RT_ATTRIBUTION_URL,
   type AnyLiveBus, type RtConfig,
@@ -14,6 +14,8 @@ import {
 export default function LiveMapPage() {
   const { t } = useLang()
   const nav = useNavigate()
+  const [params] = useSearchParams()
+  const routeId = params.get('route') || ''   // gtfs route_id: focus one feed route
   const [cfg, setCfg] = useState<RtConfig | null>(null)
   const [buses, setBuses] = useState<AnyLiveBus[]>([])
   const [toApp, setToApp] = useState<Record<string, string>>({})
@@ -33,39 +35,51 @@ export default function LiveMapPage() {
   useEffect(() => { load(); getGtfsToApp().then(setToApp); loadShapes().then(setShapeFile) }, [load])
   useEffect(() => { const iv = setInterval(load, 15000); return () => clearInterval(iv) }, [load])
 
-  const selBus = buses.find(b => b.id === sel)
-  const info = selBus ? gtfsLabel(selBus.route_id) : null
+  const shown = useMemo(() => (routeId ? buses.filter(b => b.route_id === routeId) : buses), [routeId, buses])
+  // in route mode, open the most recently updated bus straight away
+  useEffect(() => {
+    if (routeId && !sel && shown.length > 0) {
+      const newest = [...shown].sort((a, b) => new Date(b.feed_ts).getTime() - new Date(a.feed_ts).getTime())[0]
+      setSel(newest.id)
+    }
+  }, [routeId, shown, sel])
+
+  const selBus = shown.find(b => b.id === sel)
+  const info = selBus ? (routeInfo(shapeFile, selBus.route_id) || gtfsLabel(selBus.route_id)) : null
+  const titleInfo = routeId ? (routeInfo(shapeFile, routeId) || gtfsLabel(routeId)) : null
   const appRoute = selBus?.route_id ? toApp[selBus.route_id] : undefined
 
   // route line + stops of the tapped bus (real GTFS geometry)
   const shape = selBus && shapeFile ? pickShape(shapeFile, selBus.trip_id, selBus.route_id ? [selBus.route_id] : [], selBus.lat, selBus.lon) : null
   const shapeStops = shape ? shape.s.map((x, i) => ({ stop_name: x[0], stop_index: i + 1, latitude: x[1], longitude: x[2] })) : []
 
-  const mapBuses = buses.map(b => ({
-    id: b.id, registration: b.registration, lat: b.lat, lon: b.lon, track_state: b.track_state,
-    last_gps_update: b.feed_ts, tip: `${b.registration} · ${ageLabel(b.feed_ts)}`,
-  }))
+  // show each bus on its road line when it is close to it (GTFS lines are coarse, GPS is noisy)
+  const mapBuses = useMemo(() => shown.map(b => {
+    const sh = shapeFile ? pickShape(shapeFile, b.trip_id, b.route_id ? [b.route_id] : [], b.lat, b.lon) : null
+    const [lat, lon] = snapToShape(sh, b.lat, b.lon)
+    return { id: b.id, registration: b.registration, lat, lon, track_state: b.track_state, last_gps_update: b.feed_ts, tip: `${b.registration} · ${ageLabel(b.feed_ts)}` }
+  }), [shown, shapeFile])
 
   return (
     <div className="phone-shell" style={{ display: 'flex', flexDirection: 'column', height: '100dvh', minHeight: 0, overflow: 'hidden' }}>
       <StatusBar />
       <div style={{ background: 'var(--blue)', padding: '8px 14px 12px', display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
         <button onClick={() => nav(-1)} style={{ width: 32, height: 32, borderRadius: '50%', background: 'rgba(255,255,255,0.15)', border: 'none', color: 'white', fontSize: 16, cursor: 'pointer' }}>←</button>
-        <div style={{ flex: 1, fontFamily: 'Rajdhani,sans-serif', fontSize: 18, fontWeight: 700, color: 'white' }}>🗺️ {t('mapTitle')}</div>
+        <div style={{ flex: 1, fontFamily: 'Rajdhani,sans-serif', fontSize: 18, fontWeight: 700, color: 'white' }}>🗺️ {titleInfo ? `${titleInfo.code} ${titleInfo.name}` : t('mapTitle')}</div>
         {cfg?.enabled && (
           <div style={{ background: 'rgba(255,255,255,0.14)', borderRadius: 20, padding: '4px 10px', fontSize: 11, fontWeight: 600, color: 'white', display: 'flex', alignItems: 'center', gap: 5 }}>
-            <span className="live-dot" /> {buses.length} {t('liveCount')}
+            <span className="live-dot" /> {shown.length} {t('liveCount')}
           </div>
         )}
       </div>
 
       <div style={{ flex: 1, position: 'relative', minHeight: 0 }}>
         {cfg?.enabled !== false ? (
-          <LiveMap fitKey="citywide" stops={shapeStops} path={shape?.p} buses={mapBuses} selectedId={sel} onSelect={setSel} />
+          <LiveMap fitKey={routeId ? `route:${routeId}:${shape ? "g" : "s"}` : "citywide"} stops={shapeStops} path={shape?.p} buses={mapBuses} selectedId={sel} onSelect={setSel} />
         ) : (
           <div style={{ padding: 30, textAlign: 'center', color: 'var(--mute)', fontSize: 14 }}>{t('trackingOff')}</div>
         )}
-        {!loading && cfg?.enabled && buses.length === 0 && (
+        {!loading && cfg?.enabled && shown.length === 0 && (
           <div style={{ position: 'absolute', top: 12, left: '50%', transform: 'translateX(-50%)', background: 'white', borderRadius: 20, padding: '6px 14px', fontSize: 12, fontWeight: 600, boxShadow: '0 2px 10px rgba(0,0,0,0.2)', zIndex: 500, whiteSpace: 'nowrap' }}>
             {t('noLiveBuses')}
           </div>
