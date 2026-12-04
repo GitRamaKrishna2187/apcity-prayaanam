@@ -42,7 +42,7 @@ interface StopCoord {
 }
 
 // Route 2047 stays disabled even if the config row cannot be read.
-const FALLBACK: RtConfig = { enabled: false, disabledRoutes: ['2047'], staleAfterS: 120, offlineAfterS: 600 }
+const FALLBACK: RtConfig = { enabled: false, disabledRoutes: ['2047'], staleAfterS: 120, offlineAfterS: 1800 }
 let cache: { at: number; cfg: RtConfig } | null = null
 
 export async function getRtConfig(): Promise<RtConfig> {
@@ -59,7 +59,7 @@ export async function getRtConfig(): Promise<RtConfig> {
       enabled: rt?.enabled === true,
       disabledRoutes: Array.isArray(dis) ? (dis as string[]).map(String) : FALLBACK.disabledRoutes,
       staleAfterS: rt?.stale_after_s ?? 120,
-      offlineAfterS: rt?.offline_after_s ?? 600,
+      offlineAfterS: rt?.offline_after_s ?? 1800,
     }
     cache = { at: Date.now(), cfg }
     return cfg

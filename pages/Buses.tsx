@@ -297,7 +297,7 @@ export default function Buses() {
 
   const browsingAll = !routeParam && !(fromParam && toParam) && !routeSearch.trim()
   const filtered = groups.filter(g => {
-    if (rtOn && browsingAll && g.buses.length === 0) return false
+    if (rtOn && browsingAll && g.buses.length === 0 && !mapped.has(g.route_no)) return false
     if (typeFilter !== 'all' && g.bus_type !== typeFilter) return false
     if (quickFilter === 'express') return g.bus_type === 'metro_express' || g.bus_type === 'metro_luxury'
     // Route number search bar filter
