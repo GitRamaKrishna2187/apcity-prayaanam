@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useLang } from '../i18n/LanguageContext'
-import { getRtConfig, fetchAllLive, ageLabel, LIVE_WINDOW_S, type AnyLiveBus } from '../lib/tracking'
+import { getRtConfig, fetchAllLive, LIVE_WINDOW_S, type AnyLiveBus } from '../lib/tracking'
 import StatusBar from './StatusBar'
 
 // Timetable from the reclaim.city APSRTC GTFS (ODbL 1.0, © reclaim.city contributors):
@@ -107,7 +107,7 @@ export default function Timetable() {
             <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.6)' }}>{data ? `${Object.keys(data.routes).length} routes` : 'Loading'} · reclaim.city schedule</div>
           </div>
           <div style={{ background: 'rgba(255,255,255,0.14)', borderRadius: 20, padding: '4px 10px', fontSize: 11, fontWeight: 600, color: 'white', display: 'flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
-            <span className="live-dot" /> {totalLive} live
+            ● {totalLive} live
           </div>
         </div>
         <input type="text" className="search-input" placeholder="Search route number, name or stop..." value={search}
@@ -133,7 +133,7 @@ export default function Timetable() {
                 <div style={{ padding: '12px 14px 6px', fontSize: 12, fontWeight: 600, color: 'var(--mute)', textTransform: 'uppercase' as const, letterSpacing: 0.4 }}>
                   {search ? `${list.length} routes found` : 'Tap a route to view schedule'}
                 </div>
-                <div style={{ margin: '0 14px 8px', fontSize: 12, fontWeight: 700, color: totalLive ? '#1A7A4A' : 'var(--mute)' }}>
+                <div style={{ margin: '0 14px 8px', fontSize: 12, fontWeight: 700, color: totalLive ? 'var(--blue)' : 'var(--mute)' }}>
                   ● {totalLive} live bus{totalLive === 1 ? '' : 'es'} on {liveRoutes} route{liveRoutes === 1 ? '' : 's'} right now
                 </div>
                 <div style={{ padding: '0 14px', display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -147,7 +147,7 @@ export default function Timetable() {
                       <div style={{ background: 'var(--blue)', color: 'white', fontFamily: 'Rajdhani,sans-serif', fontSize: 14, fontWeight: 700, padding: '3px 10px', borderRadius: 8, minWidth: 52, textAlign: 'center' as const, flexShrink: 0 }}>{r.c}</div>
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{r.n}</div>
-                        <div style={{ fontSize: 11, color: 'var(--mute)', marginTop: 2 }}>{r.y ? `${r.y} · ` : ''}{tripsPerDay(r)} trips/day{liveCount[id] ? <span style={{ color: '#1A7A4A', fontWeight: 700 }}> · ● {liveCount[id]} live</span> : null}</div>
+                        <div style={{ fontSize: 11, color: 'var(--mute)', marginTop: 2 }}>{r.y ? `${r.y} · ` : ''}{tripsPerDay(r)} trips/day{liveCount[id] ? <span style={{ color: 'var(--blue)', fontWeight: 700 }}> · ● {liveCount[id]} live</span> : null}</div>
                       </div>
                       <span style={{ fontSize: 16, color: 'var(--blue)' }}>›</span>
                     </button>
@@ -188,8 +188,8 @@ export default function Timetable() {
 
               {live.length > 0 && (
                 <div style={{ marginBottom: 10 }}>
-                  <div style={{ fontSize: 10, fontWeight: 700, color: live.some(isFresh) ? '#1A7A4A' : 'var(--mute)', textTransform: 'uppercase' as const, letterSpacing: 0.5, marginBottom: 6 }}>
-                    {live.some(isFresh) ? '● Live now' : 'Last seen'} · tap a bus to see where it is
+                  <div style={{ fontSize: 10, fontWeight: 700, color: live.some(isFresh) ? 'var(--blue)' : 'var(--mute)', textTransform: 'uppercase' as const, letterSpacing: 0.5, marginBottom: 6 }}>
+                    {live.some(isFresh) ? '● Live now' : 'Buses on this route'} · tap a bus to see where it is
                   </div>
                   <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 2 }}>
                     {live.map(b => {
@@ -197,10 +197,9 @@ export default function Timetable() {
                       return (
                         <button key={b.id} onClick={() => openBus(b.registration)} style={{
                           flexShrink: 0, padding: '6px 10px', borderRadius: 10, cursor: 'pointer', textAlign: 'left' as const,
-                          border: `1.5px solid ${fresh ? '#1A7A4A' : '#D1D5DB'}`, background: fresh ? '#E8F5E9' : '#F8F8F8',
+                          border: `1.5px solid ${fresh ? 'var(--blue)' : '#D1D5DB'}`, background: fresh ? '#EFF6FF' : '#F8F8F8',
                         }}>
-                          <div style={{ fontFamily: 'Rajdhani,sans-serif', fontSize: 13, fontWeight: 700, color: fresh ? '#1A7A4A' : 'var(--text)' }}>{b.registration}</div>
-                          <div style={{ fontSize: 10, color: fresh ? 'var(--mute)' : '#9A6700' }}>{fresh ? 'Last updated' : 'Last seen'} {ageLabel(b.feed_ts)}</div>
+                          <div style={{ fontFamily: 'Rajdhani,sans-serif', fontSize: 13, fontWeight: 700, color: fresh ? 'var(--blue)' : 'var(--mute)' }}>{b.registration}</div>
                         </button>
                       )
                     })}
@@ -256,27 +255,26 @@ export default function Timetable() {
                     )}
                     <div onClick={lb ? () => openBus(lb.registration) : undefined} style={{
                       cursor: lb ? 'pointer' : 'default',
-                      background: running ? '#E8F5E9' : isN ? '#EFF6FF' : departed ? '#F8F8F8' : 'white',
+                      background: running ? '#E3EEFF' : isN ? '#EFF6FF' : departed ? '#F8F8F8' : 'white',
                       borderRadius: 10, padding: '10px 14px', boxShadow: departed ? 'none' : 'var(--shadow)',
-                      border: running ? '1.5px solid #1A7A4A' : isN ? '1.5px solid var(--blue)' : departed ? '1px solid #F0F0F0' : '1.5px solid #EEF2F8',
+                      border: running ? '1.5px solid var(--blue)' : isN ? '1.5px solid var(--blue)' : departed ? '1px solid #F0F0F0' : '1.5px solid #EEF2F8',
                       display: 'flex', alignItems: 'center', gap: 12, opacity: departed ? 0.55 : 1,
                     }}>
                       <div style={{ minWidth: 70, textAlign: 'center' as const }}>
-                        <div style={{ fontFamily: 'Rajdhani,sans-serif', fontSize: 20, fontWeight: departed ? 400 : 700, color: running ? '#1A7A4A' : isN ? 'var(--blue)' : departed ? 'var(--mute)' : 'var(--text)' }}>{fmt(dep)}</div>
+                        <div style={{ fontFamily: 'Rajdhani,sans-serif', fontSize: 20, fontWeight: departed ? 400 : 700, color: running ? 'var(--blue)' : isN ? 'var(--blue)' : departed ? 'var(--mute)' : 'var(--text)' }}>{fmt(dep)}</div>
                         <div style={{ fontSize: 10, color: 'var(--mute)' }}>→ {fmt(arr)}</div>
                       </div>
                       <div style={{ flex: 1 }}>
                         <div style={{ fontSize: 11, color: 'var(--mute)' }}>Daily</div>
-                        {lb && running && <div style={{ fontSize: 11, fontWeight: 600, color: '#1A7A4A' }}>{lb.registration} · Last updated {ageLabel(lb.feed_ts)}</div>}
-                        {lb && !running && <div style={{ fontSize: 11, fontWeight: 600, color: '#9A6700' }}>{lb.registration} · Last seen {ageLabel(lb.feed_ts)}</div>}
+                        {lb && <div style={{ fontSize: 11, fontWeight: 600, color: running ? 'var(--blue)' : 'var(--mute)' }}>{lb.registration}</div>}
                         {!lb && inProg && <div style={{ fontSize: 11, color: 'var(--mute)' }}>Scheduled now · no live data</div>}
                         {isN && <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--blue)' }}>Next bus</div>}
                       </div>
                       <div style={{ textAlign: 'right' as const, flexShrink: 0 }}>
                         {running ? (
-                          <div style={{ background: '#1A7A4A', color: 'white', fontSize: 10, fontWeight: 700, padding: '3px 8px', borderRadius: 20 }}>● LIVE ›</div>
+                          <div style={{ background: 'var(--blue)', color: 'white', fontSize: 10, fontWeight: 700, padding: '3px 8px', borderRadius: 20 }}>● LIVE ›</div>
                         ) : lb ? (
-                          <div style={{ fontSize: 10, color: '#9A6700', fontWeight: 700 }}>Last seen ›</div>
+                          <div style={{ fontSize: 10, color: 'var(--mute)', fontWeight: 700 }}>Seen earlier ›</div>
                         ) : inProg ? (
                           <div style={{ fontSize: 10, color: '#9CA3AF', fontWeight: 600 }}>No GPS</div>
                         ) : departed ? (

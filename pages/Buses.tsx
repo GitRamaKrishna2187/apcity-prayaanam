@@ -44,10 +44,10 @@ const BUS_TYPE_LABELS: Record<string, string> = {
   metro_luxury:  'Metro Luxury',
 }
 const STATUS_COLORS: Record<string, string> = {
-  running: '#1A7A4A', delayed: '#E65100', depot: '#7A8BA6', breakdown: '#C0392B',
+  running: '#1B3A6B', delayed: '#E65100', depot: '#7A8BA6', breakdown: '#C0392B',
 }
 const STATUS_BG: Record<string, string> = {
-  running: '#E8F5E9', delayed: '#FFF3E0', depot: '#F3F4F6', breakdown: '#FDECEA', completed: '#F3F4F6',
+  running: '#EFF6FF', delayed: '#FFF3E0', depot: '#F3F4F6', breakdown: '#FDECEA', completed: '#F3F4F6',
 }
 const STATUS_COLORS_COMPLETED = '#9CA3AF'  // grey for completed
 
@@ -368,10 +368,6 @@ export default function Buses() {
   useEffect(() => {
     if (routeParam) setRouteSearch(routeParam)
   }, [routeParam])
-  useEffect(() => {
-    const tick = setInterval(() => setLastSync(s => s + 1), 1000)
-    return () => clearInterval(tick)
-  }, [])
 
   // bus types as the reclaim.city feed names them, with how many routes have live buses
   const feedTypes = Object.entries(groups.reduce((m, g) => {
@@ -413,10 +409,6 @@ export default function Buses() {
               ? `${filtered.length} route${filtered.length !== 1 ? 's' : ''} matching "${routeSearch}"`
               : `${filtered.length} routes · ${runningCount} running · ${totalBuses} shown`}
           </div>
-        </div>
-        <div style={{ background: 'rgba(255,255,255,0.12)', borderRadius: 20, padding: '4px 10px', display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
-          <div className="live-dot" />
-          <span style={{ fontSize: 11, fontWeight: 600, color: 'white' }}>LIVE · {lastSync}s</span>
         </div>
       </div>
 
@@ -558,7 +550,7 @@ export default function Buses() {
                   </div>
                 </div>
                 <div style={{ padding: '8px 14px 10px', background: 'var(--gray)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text)' }}>{group.buses.length ? `${t('lastUpdated')} ${staleLabel(group.buses[0])}` : t('noLiveBusNow')}</div>
+                  <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text)' }}>{group.buses.length ? `${group.buses.length} ${group.buses.length === 1 ? 'bus' : 'buses'} on this route` : t('noLiveBusNow')}</div>
                   <button onClick={e => { e.stopPropagation(); go() }}
                     style={{ background: 'var(--blue)', color: 'white', border: 'none', borderRadius: 6, padding: '5px 12px', fontSize: 12, fontWeight: 600, cursor: 'pointer', marginLeft: 10 }}>View →</button>
                 </div>
@@ -571,7 +563,7 @@ export default function Buses() {
                     {open && group.buses.map((bus, idx) => (
                       <div key={bus.id} style={{ padding: '7px 14px', background: idx % 2 === 0 ? 'white' : 'var(--gray)', display: 'flex', gap: 8, borderTop: '1px solid #F0F4FA' }}>
                         <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text)', minWidth: 100 }}>{bus.registration}</div>
-                        <div style={{ fontSize: 11, color: 'var(--mute)' }}>{t('lastUpdated')} {staleLabel(bus)}</div>
+                        
                       </div>
                     ))}
                   </div>
@@ -624,7 +616,7 @@ export default function Buses() {
                 <div style={{ flex: 1 }}>
                   <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text)' }}>
                     {primaryBus && !hasSchedule(primaryBus)
-                      ? `${t('lastUpdated')} ${staleLabel(primaryBus)}`
+                      ? `${primaryBus.registration}`
                       : rtOn ? (mapped.has(group.route_no) ? t('noLiveBusNow') : t('trackingNotAvailable')) : '—'}
                   </div>
                   <div style={{ fontSize: 10, color: 'var(--mute)', marginTop: 2 }}>{t('occupancyHold')}</div>
@@ -632,7 +624,7 @@ export default function Buses() {
                 {primaryBus && hasSchedule(primaryBus) && (
                   <div style={{ textAlign: 'center', marginLeft: 10 }}>
                     <div style={{ fontSize: 10, color: 'var(--mute)' }}>{primaryBus.status === 'running' ? 'Status' : 'Departs in'}</div>
-                    <div style={{ fontSize: 13, fontWeight: 700, color: primaryBus.status === 'running' ? '#1A7A4A' : 'var(--blue)' }}>{departsIn(primaryBus)}</div>
+                    <div style={{ fontSize: 13, fontWeight: 700, color: primaryBus.status === 'running' ? 'var(--blue)' : 'var(--blue)' }}>{departsIn(primaryBus)}</div>
                   </div>
                 )}
                 <button onClick={e => { e.stopPropagation(); nav(`/bus?route=${encodeURIComponent(group.route_no)}`) }}
@@ -653,8 +645,8 @@ export default function Buses() {
                   return (
                     <div key={bus.id} style={{ padding: '7px 14px', background: (() => { if (!hasSchedule(bus)) return idx%2===0?'white':'var(--gray)'; const n=nowISTMins(),a=timeToMins(bus.arrival_time); return n>a&&bus.status!=='breakdown'&&bus.status!=='delayed' ? '#F8F8F8' : idx%2===0?'white':'var(--gray)' })(), display: 'flex', alignItems: 'center', gap: 8, borderTop: '1px solid #F0F4FA', opacity: (() => { if (!hasSchedule(bus)) return 1; const n=nowISTMins(),a=timeToMins(bus.arrival_time); return n>a&&bus.status!=='breakdown'&&bus.status!=='delayed' ? 0.45 : 1 })() }}>
                       <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text)', minWidth: 100 }}>{bus.registration}</div>
-                      <div style={{ fontSize: 11, color: bStale ? '#9A6700' : 'var(--mute)', fontWeight: bStale ? 600 : 400, flex: 1 }}>
-                        {hasSchedule(bus) ? `🕐 ${bus.departure_time}` : `${t('lastUpdated')} ${staleLabel(bus)}`}
+                      <div style={{ fontSize: 11, color: 'var(--mute)', fontWeight: 400, flex: 1 }}>
+                        {hasSchedule(bus) ? `🕐 ${bus.departure_time}` : ''}
                       </div>
                       <div style={{ fontSize: 10, fontWeight: 700, padding: '2px 7px', borderRadius: 20, background: STATUS_BG[bus.status] || '#F3F4F6', color: STATUS_COLORS[bus.status] || 'var(--mute)', textTransform: 'uppercase' as const, display: 'flex', alignItems: 'center', gap: 3 }}>
                         {bus.status === 'running' && <span className="live-dot" style={{ width: 5, height: 5 }} />}
