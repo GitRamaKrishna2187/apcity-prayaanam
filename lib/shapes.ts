@@ -9,7 +9,7 @@ export interface GShape {
   p: [number, number][]           // polyline [lat, lon]
   s: [string, number, number][]   // stops [name, lat, lon] in order
 }
-export interface ShapeFile { routes: Record<string, [string, string]>; shapes: Record<string, GShape>; trips: Record<string, string> }
+export interface ShapeFile { vz: string[]; routes: Record<string, [string, string, string]>; shapes: Record<string, GShape>; trips: Record<string, string> }
 
 let cache: Promise<ShapeFile | null> | null = null
 export function loadShapes(): Promise<ShapeFile | null> {
@@ -82,9 +82,9 @@ export function snapToShape(shape: GShape | null, lat: number, lon: number, maxM
   return r.d <= maxM ? r.at : [lat, lon]
 }
 
-export function routeInfo(f: ShapeFile | null, routeId: string | null | undefined): { code: string; name: string } | null {
+export function routeInfo(f: ShapeFile | null, routeId: string | null | undefined): { code: string; name: string; type: string } | null {
   const r = routeId && f ? f.routes[routeId] : null
-  return r ? { code: r[0], name: r[1] } : null
+  return r ? { code: r[0], name: r[1], type: r[2] } : null
 }
 
 /** 1-based index of the last stop the bus has reached, by position along the line. */

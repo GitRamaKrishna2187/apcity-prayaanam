@@ -694,7 +694,7 @@ export default function EPass() {
 
   if (loading) return (
     <div className="phone-shell">
-      <div className="status-bar"><span>{time}</span><span>APCityPrayaanam • 4G</span></div>
+      <div className="status-bar"><span>{time}</span><span>APCityPrayaanam</span></div>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: 300, color: 'var(--mute)', fontSize: 13 }}>
         Loading...
       </div>
@@ -705,7 +705,7 @@ export default function EPass() {
   if (screen === 'submitted') {
     return (
       <div className="phone-shell screen-enter">
-        <div className="status-bar"><span>{time}</span><span>APCityPrayaanam • 4G</span></div>
+        <div className="status-bar"><span>{time}</span><span>APCityPrayaanam</span></div>
 
         <div style={{ background: 'var(--blue)', padding: '14px 16px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -843,7 +843,7 @@ export default function EPass() {
   if (screen === 'recover') {
     return (
       <div className="phone-shell screen-enter">
-        <div className="status-bar"><span>{time}</span><span>APCityPrayaanam • 4G</span></div>
+        <div className="status-bar"><span>{time}</span><span>APCityPrayaanam</span></div>
 
         <div style={{ background: 'var(--blue)', padding: '14px 16px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -914,7 +914,7 @@ export default function EPass() {
   if (screen === 'apply') {
     return (
       <div className="phone-shell screen-enter">
-        <div className="status-bar"><span>{time}</span><span>APCityPrayaanam • 4G</span></div>
+        <div className="status-bar"><span>{time}</span><span>APCityPrayaanam</span></div>
 
         <div style={{ background: 'var(--blue)', padding: '14px 16px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -1152,7 +1152,7 @@ export default function EPass() {
   // ══ VIEW / ID CARD ═══════════════════════════════════════════════════════════
   return (
     <div className="phone-shell screen-enter">
-      <div className="status-bar"><span>{time}</span><span>APCityPrayaanam • 4G</span></div>
+      <div className="status-bar"><span>{time}</span><span>APCityPrayaanam</span></div>
 
       <div style={{ background: 'var(--blue)', padding: '0 16px 14px' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingTop: 12, paddingBottom: 10 }}>

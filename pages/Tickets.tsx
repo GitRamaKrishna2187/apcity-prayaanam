@@ -496,7 +496,7 @@ export default function Tickets() {
   if (step === 'ticket' && ticket) {
     return (
       <div className="phone-shell screen-enter">
-        <div className="status-bar"><span>{time}</span><span>APCityPrayaanam • 4G</span></div>
+        <div className="status-bar"><span>{time}</span><span>APCityPrayaanam</span></div>
         <Header title="Your e-Ticket" te="మీ ఈ-టికెట్" back={() => { setStep('search'); setTicket(null) }} />
         <div className="scrollable" style={{ maxHeight: 'calc(100dvh - 130px)' }}>
           <div style={{
@@ -526,7 +526,7 @@ export default function Tickets() {
   if (step === 'list') {
     return (
       <div className="phone-shell screen-enter">
-        <div className="status-bar"><span>{time}</span><span>APCityPrayaanam • 4G</span></div>
+        <div className="status-bar"><span>{time}</span><span>APCityPrayaanam</span></div>
         <Header title="My Tickets" te="నా టికెట్లు" back={() => setStep('search')} />
         <div className="scrollable" style={{ maxHeight: 'calc(100dvh - 130px)' }}>
           {busy && <div style={{ padding: 30, textAlign: 'center', color: 'var(--mute)', fontSize: 13 }}>Loading…</div>}
@@ -569,7 +569,7 @@ export default function Tickets() {
   if (step === 'pay' && pending && chosen) {
     return (
       <div className="phone-shell screen-enter">
-        <div className="status-bar"><span>{time}</span><span>APCityPrayaanam • 4G</span></div>
+        <div className="status-bar"><span>{time}</span><span>APCityPrayaanam</span></div>
         <Header title="Pay & Confirm" te="చెల్లింపు" back={() => setStep('routes')} />
         <div className="scrollable" style={{ maxHeight: 'calc(100dvh - 130px)' }}>
 
@@ -638,7 +638,7 @@ export default function Tickets() {
   if (step === 'routes') {
     return (
       <div className="phone-shell screen-enter">
-        <div className="status-bar"><span>{time}</span><span>APCityPrayaanam • 4G</span></div>
+        <div className="status-bar"><span>{time}</span><span>APCityPrayaanam</span></div>
         <Header title="Choose Service" te="సర్వీస్ ఎంచుకోండి" back={() => setStep('search')} />
         <div className="scrollable" style={{ maxHeight: 'calc(100dvh - 130px)' }}>
           <div style={{
@@ -720,7 +720,7 @@ export default function Tickets() {
   // ══ SEARCH ══════════════════════════════════════════════════════════════════
   return (
     <div className="phone-shell screen-enter">
-      <div className="status-bar"><span>{time}</span><span>APCityPrayaanam • 4G</span></div>
+      <div className="status-bar"><span>{time}</span><span>APCityPrayaanam</span></div>
 
       <div style={{ background: 'var(--blue)', padding: '0 16px 14px' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingTop: 12, paddingBottom: 10 }}>

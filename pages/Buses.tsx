@@ -34,6 +34,8 @@ interface RouteGroup {
   duration_mins: number
   buses: BusRow[]
   feed_id?: string          // set for routes that exist only in the reclaim.city feed (no app route)
+  ftype?: string            // bus type as given by the reclaim.city feed (City Ordinary, Metro Express, ...)
+  stopText?: string         // lower-case stop names of the route, '|'-joined, for stop-name search
 }
 
 const BUS_TYPE_LABELS: Record<string, string> = {
@@ -273,33 +275,59 @@ export default function Buses() {
       // Feed ON: keep every matched route, even with no live bus, so search and the list never hide a route.
       }).filter(g => cfg.enabled || g.buses.length > 0)
 
-      // Feed ON: also list every bus the reclaim.city feed has on routes the app doesn't have,
-      // labelled exactly as in the reclaim app (route code + name from the GTFS data).
-      if (cfg.enabled && !routeParam && !(fromParam && toParam)) {
+      // Feed ON: add the Vizag routes (the 275 city-area routes in the reclaim.city GTFS) that your app
+      // does not have, with their live buses, and tag every group with the feed's own bus type + stop names
+      // (used by the type dropdown and the stop-name search).
+      if (cfg.enabled) {
         try {
-          const [all, toApp, sf] = await Promise.all([fetchAllLive(cfg), getGtfsToApp(), loadShapes()])
-          const byRoute: Record<string, typeof all> = {}
-          for (const b of all) {
-            const rid = b.route_id || 'none'   // feed buses with no trip are grouped together
-            if (toApp[rid]) continue
-            ;(byRoute[rid] ||= []).push(b)
+          const [all, toApp, sf, bs] = await Promise.all([
+            fetchAllLive(cfg), getGtfsToApp(), loadShapes(),
+            supabase.from('bus_stops').select('route_no,stop_name').limit(4000),
+          ])
+          const vz = new Set(sf?.vz || [])
+          const stopsOfRoute: Record<string, Set<string>> = {}
+          for (const sh of Object.values(sf?.shapes || {})) {
+            const set = (stopsOfRoute[sh.r] ||= new Set())
+            sh.s.forEach(x => set.add(x[0].toLowerCase()))
           }
-          const feedGroups: RouteGroup[] = Object.entries(byRoute).map(([rid, list]) => {
-            const info = rid === 'none' ? { code: '—', name: 'Trip not assigned' } : routeInfo(sf, rid) || gtfsLabel(rid)
-            list.sort((a, b) => new Date(b.feed_ts).getTime() - new Date(a.feed_ts).getTime())
-            return {
-              route_no: info.code, route_name: info.name, from_stop: info.name, to_stop: '',
-              bus_type: 'city_ordinary', ac: false, depot: list[0].depot || '', capacity: 0, fleet_size: list.length,
-              distance_km: 0, duration_mins: 0, feed_id: rid,
-              buses: list.map(b => ({
-                id: b.id, registration: b.registration, route_no: info.code, status: 'running', current_stop_index: 0,
-                seats_occupied: 0, departure_time: '', arrival_time: '', delay_mins: 0, last_gps_update: b.feed_ts,
-                track_state: b.track_state, lat: b.lat, lon: b.lon,
-              })),
+          const appStops: Record<string, string[]> = {}
+          for (const r of bs.data || []) (appStops[r.route_no] ||= []).push(String(r.stop_name).toLowerCase())
+          const gtfsOfApp: Record<string, string[]> = {}
+          Object.entries(toApp).forEach(([g, a]) => (gtfsOfApp[a] ||= []).push(g))
+
+          for (const g of grouped) {
+            const ids = gtfsOfApp[g.route_no] || []
+            g.ftype = ids.map(i => sf?.routes[i]?.[2]).find(Boolean) || undefined
+            g.stopText = [...(appStops[g.route_no] || []), ...ids.flatMap(i => [...(stopsOfRoute[i] || [])])].join('|')
+          }
+
+          if (!routeParam && !(fromParam && toParam)) {
+            const byRoute: Record<string, typeof all> = {}
+            for (const b of all) {
+              if (!b.route_id || toApp[b.route_id] || !vz.has(b.route_id)) continue
+              ;(byRoute[b.route_id] ||= []).push(b)
             }
-          })
-          feedGroups.sort((a, b) => new Date(b.buses[0].last_gps_update || 0).getTime() - new Date(a.buses[0].last_gps_update || 0).getTime())
-          grouped.push(...feedGroups)
+            // every Vizag route without an app match: with its live buses, or empty (shown only when searching)
+            for (const rid of vz) {
+              if (toApp[rid]) continue
+              const info = routeInfo(sf, rid) || gtfsLabel(rid)
+              const list = (byRoute[rid] || []).sort((a, b) => new Date(b.feed_ts).getTime() - new Date(a.feed_ts).getTime())
+              grouped.push({
+                route_no: info.code, route_name: info.name, from_stop: info.name, to_stop: '',
+                bus_type: 'city_ordinary', ac: false, depot: list[0]?.depot || '', capacity: 0, fleet_size: list.length,
+                distance_km: 0, duration_mins: 0, feed_id: rid, ftype: sf?.routes[rid]?.[2] || undefined,
+                stopText: [...(stopsOfRoute[rid] || [])].join('|'),
+                buses: list.map(b => ({
+                  id: b.id, registration: b.registration, route_no: info.code, status: 'running', current_stop_index: 0,
+                  seats_occupied: 0, departure_time: '', arrival_time: '', delay_mins: 0, last_gps_update: b.feed_ts,
+                  track_state: b.track_state, lat: b.lat, lon: b.lon,
+                })),
+              })
+            }
+            const fresh = (g: RouteGroup) => g.buses[0]?.last_gps_update ? new Date(g.buses[0].last_gps_update as string).getTime() : 0
+            const feedPart = grouped.filter(g => g.feed_id).sort((a, b) => fresh(b) - fresh(a))
+            grouped.splice(0, grouped.length, ...grouped.filter(g => !g.feed_id), ...feedPart)
+          }
         } catch (e) { console.error(e) }
       }
 
@@ -327,15 +355,22 @@ export default function Buses() {
     return () => clearInterval(tick)
   }, [])
 
+  // bus types as the reclaim.city feed names them, with how many routes have live buses
+  const feedTypes = Object.entries(groups.reduce((m, g) => {
+    if (g.ftype && g.buses.length > 0) m[g.ftype] = (m[g.ftype] || 0) + 1
+    return m
+  }, {} as Record<string, number>)).sort((a, b) => b[1] - a[1])
+
   const browsingAll = !routeParam && !(fromParam && toParam) && !routeSearch.trim()
   const filtered = groups.filter(g => {
     if (rtOn && browsingAll && g.buses.length === 0) return false
-    if (typeFilter !== 'all' && g.bus_type !== typeFilter) return false
-    if (quickFilter === 'express') return g.bus_type === 'metro_express' || g.bus_type === 'metro_luxury'
+    if (typeFilter !== 'all' && (rtOn ? g.ftype !== typeFilter : g.bus_type !== typeFilter)) return false
+    if (quickFilter === 'express') return rtOn ? /express|luxury|deluxe/i.test(g.ftype || '') : (g.bus_type === 'metro_express' || g.bus_type === 'metro_luxury')
     // Route number search bar filter
     if (routeSearch.trim()) {
       const q = routeSearch.trim().toUpperCase()
-      if (!g.route_no.toUpperCase().includes(q)) return false
+      const ql = q.toLowerCase()
+      if (!(g.route_no.toUpperCase().includes(q) || (rtOn && (g.route_name.toLowerCase().includes(ql) || (g.stopText || '').includes(ql))))) return false
     }
     return true
   })
@@ -374,7 +409,7 @@ export default function Buses() {
             type="text"
             value={routeSearch}
             onChange={e => setRouteSearch(e.target.value.toUpperCase())}
-            placeholder="Search route number  e.g. 900R, 400, 38J..."
+            placeholder={rtOn ? "Search route number or stop name" : "Search route number  e.g. 900R, 400, 38J..."}
             style={{
               width: '100%', padding: '10px 40px 10px 14px',
               borderRadius: 10, border: 'none', fontSize: 13,
@@ -400,7 +435,7 @@ export default function Buses() {
           <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.6)', marginTop: 6, paddingLeft: 2 }}>
             {filtered.length > 0
               ? `${filtered.length} route${filtered.length > 1 ? 's' : ''} matching "${routeSearch}"`
-              : `No routes found for "${routeSearch}" — try 900, 400, 38J`}
+              : `No routes found for "${routeSearch}" — try a route number or stop name`}
           </div>
         )}
       </div>
@@ -434,9 +469,11 @@ export default function Buses() {
       <div style={{ padding: '10px 14px 0' }}>
         <select value={typeFilter} onChange={e => setTypeFilter(e.target.value)} style={{ width: '100%', padding: '10px 14px', border: '1.5px solid #E2E8F0', borderRadius: 10, fontSize: 13, fontWeight: 500, color: 'var(--text)', background: 'white', cursor: 'pointer', appearance: 'auto', boxShadow: 'var(--shadow)' }}>
           <option value="all">🚌 All Bus Types</option>
-          <option value="city_ordinary">🔵 City Ordinary</option>
-          <option value="metro_express">🟡 Metro Express</option>
-          <option value="metro_luxury">🟢 Metro Luxury (A/C)</option>
+          {rtOn ? feedTypes.map(([ft, n]) => <option key={ft} value={ft}>{ft} ({n})</option>) : (<>
+            <option value="city_ordinary">🔵 City Ordinary</option>
+            <option value="metro_express">🟡 Metro Express</option>
+            <option value="metro_luxury">🟢 Metro Luxury (A/C)</option>
+          </>)}
         </select>
       </div>
 
@@ -505,11 +542,11 @@ export default function Buses() {
                   <div style={{ background: 'var(--blue)', color: 'white', fontFamily: 'Rajdhani,sans-serif', fontSize: 17, fontWeight: 700, padding: '3px 10px', borderRadius: 8, minWidth: 56, textAlign: 'center', flexShrink: 0 }}>{group.route_no}</div>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{group.route_name}</div>
-                    <div style={{ fontSize: 11, color: 'var(--mute)', marginTop: 2 }}>{group.buses.length} {group.buses.length === 1 ? 'bus' : 'buses'}{group.depot ? ` · ${group.depot}` : ''}</div>
+                    <div style={{ fontSize: 11, color: 'var(--mute)', marginTop: 2 }}>{group.ftype ? `${group.ftype} · ` : ''}{group.buses.length} {group.buses.length === 1 ? 'bus' : 'buses'}{group.depot ? ` · ${group.depot}` : ''}</div>
                   </div>
                 </div>
                 <div style={{ padding: '8px 14px 10px', background: 'var(--gray)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text)' }}>{t('lastUpdated')} {staleLabel(group.buses[0])}</div>
+                  <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text)' }}>{group.buses.length ? `${t('lastUpdated')} ${staleLabel(group.buses[0])}` : t('noLiveBusNow')}</div>
                   <button onClick={e => { e.stopPropagation(); go() }}
                     style={{ background: 'var(--blue)', color: 'white', border: 'none', borderRadius: 6, padding: '5px 12px', fontSize: 12, fontWeight: 600, cursor: 'pointer', marginLeft: 10 }}>View →</button>
                 </div>
@@ -542,7 +579,7 @@ export default function Buses() {
                   <div style={{ background: 'var(--blue)', color: 'white', fontFamily: 'Rajdhani,sans-serif', fontSize: 17, fontWeight: 700, padding: '3px 10px', borderRadius: 8, minWidth: 56, textAlign: 'center', flexShrink: 0 }}>{group.route_no}</div>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{group.from_stop} – {group.to_stop}</div>
-                    <div style={{ fontSize: 11, color: 'var(--mute)', marginTop: 2 }}>{BUS_TYPE_LABELS[group.bus_type]} · {group.ac ? 'A/C' : 'Non A/C'}</div>
+                    <div style={{ fontSize: 11, color: 'var(--mute)', marginTop: 2 }}>{group.ftype ? group.ftype : `${BUS_TYPE_LABELS[group.bus_type]} · ${group.ac ? 'A/C' : 'Non A/C'}`}</div>
                   </div>
                   <div style={{ background: 'var(--light)', color: 'var(--blue)', fontSize: 10, fontWeight: 600, padding: '3px 8px', borderRadius: 20, flexShrink: 0 }}>🏭 {group.depot}</div>
                 </div>

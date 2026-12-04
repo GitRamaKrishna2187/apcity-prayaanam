@@ -5,7 +5,7 @@ import StatusBar from './StatusBar'
 import LiveMap from './LiveMap'
 import { loadShapes, pickShape, snapToShape, routeInfo, currentStopOnShape } from '../lib/shapes'
 import {
-  getRtConfig, fetchAllLive, getGtfsToApp, ageLabel, gtfsLabel, RT_ATTRIBUTION_URL,
+  getRtConfig, fetchAllLive, inCity, getGtfsToApp, ageLabel, gtfsLabel, RT_ATTRIBUTION_URL,
   type AnyLiveBus, type RtConfig,
 } from '../lib/tracking'
 
@@ -36,7 +36,8 @@ export default function LiveMapPage() {
   useEffect(() => { load(); getGtfsToApp().then(setToApp); loadShapes().then(setShapeFile) }, [load])
   useEffect(() => { const iv = setInterval(load, 15000); return () => clearInterval(iv) }, [load])
 
-  const shown = useMemo(() => (routeId ? buses.filter(b => (b.route_id || 'none') === routeId) : buses), [routeId, buses])
+  // city map: only buses inside the Visakhapatnam city area; a focused route shows all its buses
+  const shown = useMemo(() => (routeId ? buses.filter(b => (b.route_id || 'none') === routeId) : buses.filter(b => inCity(b.lat, b.lon))), [routeId, buses])
   // in route mode, open the most recently updated bus straight away
   useEffect(() => {
     if (routeId && !sel && shown.length > 0) {

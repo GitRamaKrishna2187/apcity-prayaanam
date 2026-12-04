@@ -213,3 +213,9 @@ export async function getGtfsIdsForApp(routeNo: string): Promise<string[]> {
     return (data || []).map(r => r.gtfs_route_id)
   } catch { return [] }
 }
+
+// Visakhapatnam city area (incl. Gajuwaka, Pendurthi, Bheemili, Simhachalam, Anakapalli edge) for the live map
+export const CITY_BOUNDS = { south: 17.55, north: 17.98, west: 82.95, east: 83.55 }
+export function inCity(lat: number, lon: number): boolean {
+  return lat >= CITY_BOUNDS.south && lat <= CITY_BOUNDS.north && lon >= CITY_BOUNDS.west && lon <= CITY_BOUNDS.east
+}
