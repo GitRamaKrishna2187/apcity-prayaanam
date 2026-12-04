@@ -280,11 +280,12 @@ export default function Buses() {
           const [all, toApp, sf] = await Promise.all([fetchAllLive(cfg), getGtfsToApp(), loadShapes()])
           const byRoute: Record<string, typeof all> = {}
           for (const b of all) {
-            if (!b.route_id || toApp[b.route_id]) continue
-            ;(byRoute[b.route_id] ||= []).push(b)
+            const rid = b.route_id || 'none'   // feed buses with no trip are grouped together
+            if (toApp[rid]) continue
+            ;(byRoute[rid] ||= []).push(b)
           }
           const feedGroups: RouteGroup[] = Object.entries(byRoute).map(([rid, list]) => {
-            const info = routeInfo(sf, rid) || gtfsLabel(rid)
+            const info = rid === 'none' ? { code: '—', name: 'Trip not assigned' } : routeInfo(sf, rid) || gtfsLabel(rid)
             list.sort((a, b) => new Date(b.feed_ts).getTime() - new Date(a.feed_ts).getTime())
             return {
               route_no: info.code, route_name: info.name, from_stop: info.name, to_stop: '',

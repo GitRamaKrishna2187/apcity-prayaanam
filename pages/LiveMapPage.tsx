@@ -36,7 +36,7 @@ export default function LiveMapPage() {
   useEffect(() => { load(); getGtfsToApp().then(setToApp); loadShapes().then(setShapeFile) }, [load])
   useEffect(() => { const iv = setInterval(load, 15000); return () => clearInterval(iv) }, [load])
 
-  const shown = useMemo(() => (routeId ? buses.filter(b => b.route_id === routeId) : buses), [routeId, buses])
+  const shown = useMemo(() => (routeId ? buses.filter(b => (b.route_id || 'none') === routeId) : buses), [routeId, buses])
   // in route mode, open the most recently updated bus straight away
   useEffect(() => {
     if (routeId && !sel && shown.length > 0) {
@@ -46,8 +46,8 @@ export default function LiveMapPage() {
   }, [routeId, shown, sel])
 
   const selBus = shown.find(b => b.id === sel)
-  const info = selBus ? (routeInfo(shapeFile, selBus.route_id) || gtfsLabel(selBus.route_id)) : null
-  const titleInfo = routeId ? (routeInfo(shapeFile, routeId) || gtfsLabel(routeId)) : null
+  const info = selBus ? (selBus.route_id ? (routeInfo(shapeFile, selBus.route_id) || gtfsLabel(selBus.route_id)) : { code: '', name: 'Trip not assigned' }) : null
+  const titleInfo = routeId === 'none' ? { code: '', name: 'Trip not assigned' } : routeId ? (routeInfo(shapeFile, routeId) || gtfsLabel(routeId)) : null
   const appRoute = selBus?.route_id ? toApp[selBus.route_id] : undefined
 
   // route line + stops of the tapped bus (real GTFS geometry)
