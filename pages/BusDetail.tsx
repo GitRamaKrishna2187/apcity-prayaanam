@@ -3,6 +3,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useLang } from '../i18n/LanguageContext'
 import { supabase } from '../lib/supabase'
 import StatusBar from './StatusBar'
+import LiveMap from './LiveMap'
 import { getRtConfig, isRouteDisabled, fetchLiveBuses, nearestStopIndex, RT_ATTRIBUTION_URL } from '../lib/tracking'
 
 interface Stop {
@@ -26,6 +27,8 @@ interface BusRow {
   delay_mins: number
   track_state?: string   // live | last_seen — set for real feed buses only
   last_gps_update?: string
+  lat?: number
+  lon?: number
 }
 
 interface RouteInfo {
@@ -531,6 +534,26 @@ export default function BusDetail() {
           </div>
         )}
 
+        {/* LIVE MAP — real buses from the reclaim.city feed */}
+        {rtOn && (
+          <div style={{ background: 'white', margin: '14px 14px 0', borderRadius: 12, padding: 10, boxShadow: 'var(--shadow)' }}>
+            <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--mute)', textTransform: 'uppercase' as const, letterSpacing: 0.5, margin: '2px 4px 8px', display: 'flex', justifyContent: 'space-between' }}>
+              <span>🗺️ {t('liveMap')}</span>
+              <span style={{ fontSize: 10, color: 'var(--blue)', fontWeight: 500 }}>{buses.length} {buses.length === 1 ? 'BUS' : 'BUSES'}</span>
+            </div>
+            <LiveMap
+              routeKey={route.route_no}
+              stops={stops}
+              buses={buses}
+              selectedId={selBus?.id}
+              onSelect={id => { const b = buses.find(x => x.id === id); if (b) setSelBus(b) }}
+            />
+            {buses.length === 0 && (
+              <div style={{ fontSize: 12, color: 'var(--mute)', padding: '8px 4px 2px' }}>{t('noLiveBuses')}</div>
+            )}
+          </div>
+        )}
+
         {/* ROUTE TRACKER — IST-correct */}
         <div style={{ background: 'white', margin: 14, borderRadius: 12, padding: 16, boxShadow: 'var(--shadow)' }}>
           <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--mute)', textTransform: 'uppercase' as const, letterSpacing: 0.5, marginBottom: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -630,26 +653,12 @@ export default function BusDetail() {
           )}
         </div>
 
-        {/* FARE */}
+        {/* FARE — on hold */}
         <div style={{ background: 'white', margin: '0 14px 14px', borderRadius: 12, padding: 14, boxShadow: 'var(--shadow)' }}>
-          <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--mute)', textTransform: 'uppercase' as const, letterSpacing: 0.5, marginBottom: 12 }}>
+          <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--mute)', textTransform: 'uppercase' as const, letterSpacing: 0.5, marginBottom: 8 }}>
             🎫 {t('fareBreakdown')}
           </div>
-          {[
-            { label: 'Route',    value: `${route.from_stop} → ${route.to_stop}` },
-            { label: 'Distance', value: `${route.distance_km} km` },
-            { label: 'Bus Type', value: `${BUS_TYPE_LABELS[route.bus_type]} (${route.ac ? 'A/C' : 'Non A/C'})` },
-            { label: 'Base Fare', value: `₹ ${baseFare}` },
-          ].map((row, i) => (
-            <div key={i} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '7px 0', borderBottom: '1px solid #F0F4FA' }}>
-              <div style={{ fontSize: 13, color: 'var(--mute)' }}>{row.label}</div>
-              <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)', textAlign: 'right', maxWidth: '60%' }}>{row.value}</div>
-            </div>
-          ))}
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 0 2px' }}>
-            <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text)' }}>{t('totalFare')}</div>
-            <div style={{ fontFamily: 'Rajdhani,sans-serif', fontSize: 24, fontWeight: 700, color: 'var(--blue)' }}>₹ {totalFare}</div>
-          </div>
+          <div style={{ fontSize: 12, color: 'var(--mute)' }}>{t('fareHold')}</div>
         </div>
 
         <div style={{ height: 100 }} />
