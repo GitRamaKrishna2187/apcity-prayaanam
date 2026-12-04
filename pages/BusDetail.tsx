@@ -5,7 +5,7 @@ import { supabase } from '../lib/supabase'
 import StatusBar from './StatusBar'
 import LiveMap from './LiveMap'
 import { loadShapes, pickShape, snapToShape, currentStopOnShape } from '../lib/shapes'
-import { getRtConfig, isRouteDisabled, fetchLiveBuses, nearestStopIndex, getGtfsIdsForApp, ageLabel, gtfsLabel, RT_ATTRIBUTION_URL } from '../lib/tracking'
+import { getRtConfig, isRouteDisabled, fetchLiveBuses, nearestStopIndex, getGtfsIdsForApp, gtfsLabel, RT_ATTRIBUTION_URL } from '../lib/tracking'
 
 interface Stop {
   id: string
@@ -427,7 +427,7 @@ export default function BusDetail() {
       lat: b.lat != null && b.lon != null ? snapToShape(shape, b.lat, b.lon)[0] : b.lat,
       lon: b.lat != null && b.lon != null ? snapToShape(shape, b.lat, b.lon)[1] : b.lon,
       track_state: b.track_state, last_gps_update: b.last_gps_update,
-      tip: `${b.registration} · ${ageLabel(b.last_gps_update)}`,
+      tip: b.registration,
     }))
     return (
       <div className="phone-shell" style={{ display: 'flex', flexDirection: 'column', height: '100dvh', minHeight: 0, overflow: 'hidden' }}>
@@ -475,7 +475,6 @@ export default function BusDetail() {
             {selBus ? (
               <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
                 <span style={{ fontFamily: 'Rajdhani,sans-serif', fontSize: 20, fontWeight: 700, color: 'var(--text)' }}>{selBus.registration}</span>
-                <span style={{ fontSize: 12, color: 'var(--mute)' }}>Last updated {ageLabel(selBus.last_gps_update)}</span>
               </div>
             ) : (
               <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--mute)' }}>{t('noLiveBusNow')}</div>

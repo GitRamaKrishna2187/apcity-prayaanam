@@ -5,7 +5,7 @@ import StatusBar from './StatusBar'
 import LiveMap from './LiveMap'
 import { loadShapes, pickShape, snapToShape, routeInfo, currentStopOnShape } from '../lib/shapes'
 import {
-  getRtConfig, fetchAllLive, inCity, getGtfsToApp, ageLabel, gtfsLabel, RT_ATTRIBUTION_URL,
+  getRtConfig, fetchAllLive, inCity, getGtfsToApp, gtfsLabel, RT_ATTRIBUTION_URL,
   type AnyLiveBus, type RtConfig,
 } from '../lib/tracking'
 
@@ -66,7 +66,7 @@ export default function LiveMapPage() {
   const mapBuses = useMemo(() => shown.map(b => {
     const sh = shapeFile ? pickShape(shapeFile, b.trip_id, b.route_id ? [b.route_id] : [], b.lat, b.lon) : null
     const [lat, lon] = snapToShape(sh, b.lat, b.lon)
-    return { id: b.id, registration: b.registration, lat, lon, track_state: b.track_state, last_gps_update: b.feed_ts, tip: `${b.registration} · ${ageLabel(b.feed_ts)}` }
+    return { id: b.id, registration: b.registration, lat, lon, track_state: b.track_state, last_gps_update: b.feed_ts, tip: b.registration }
   }), [shown, shapeFile])
 
   return (
@@ -103,7 +103,6 @@ export default function LiveMapPage() {
             </div>
             <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginTop: 6, flexWrap: 'wrap' }}>
               <span style={{ fontFamily: 'Rajdhani,sans-serif', fontSize: 19, fontWeight: 700, color: 'var(--text)' }}>{selBus.registration}</span>
-              <span style={{ fontSize: 12, color: 'var(--mute)' }}>Last updated {ageLabel(selBus.feed_ts)}</span>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 8 }}>
               <div style={{ fontSize: 12, color: 'var(--mute)' }}>
@@ -152,7 +151,6 @@ export default function LiveMapPage() {
             {selBus ? (
               <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
                 <span style={{ fontFamily: 'Rajdhani,sans-serif', fontSize: 20, fontWeight: 700, color: 'var(--text)' }}>{selBus.registration}</span>
-                <span style={{ fontSize: 12, color: 'var(--mute)' }}>Last updated {ageLabel(selBus.feed_ts)}</span>
               </div>
             ) : (
               <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--mute)' }}>{t('noLiveBusNow')}</div>
