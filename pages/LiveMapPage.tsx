@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useLang } from '../i18n/LanguageContext'
 import StatusBar from './StatusBar'
 import LiveMap from './LiveMap'
+import { loadShapes, pickShape } from '../lib/shapes'
 import {
   getRtConfig, fetchAllLive, getGtfsToApp, ageLabel, gtfsLabel, RT_ATTRIBUTION_URL,
   type AnyLiveBus, type RtConfig,
@@ -18,6 +19,7 @@ export default function LiveMapPage() {
   const [toApp, setToApp] = useState<Record<string, string>>({})
   const [sel, setSel] = useState<string | undefined>()
   const [loading, setLoading] = useState(true)
+  const [shapeFile, setShapeFile] = useState<Awaited<ReturnType<typeof loadShapes>>>(null)
 
   const load = useCallback(async () => {
     try {
@@ -28,12 +30,16 @@ export default function LiveMapPage() {
     } catch (e) { console.error(e) } finally { setLoading(false) }
   }, [])
 
-  useEffect(() => { load(); getGtfsToApp().then(setToApp) }, [load])
+  useEffect(() => { load(); getGtfsToApp().then(setToApp); loadShapes().then(setShapeFile) }, [load])
   useEffect(() => { const iv = setInterval(load, 15000); return () => clearInterval(iv) }, [load])
 
   const selBus = buses.find(b => b.id === sel)
   const info = selBus ? gtfsLabel(selBus.route_id) : null
   const appRoute = selBus?.route_id ? toApp[selBus.route_id] : undefined
+
+  // route line + stops of the tapped bus (real GTFS geometry)
+  const shape = selBus && shapeFile ? pickShape(shapeFile, selBus.trip_id, selBus.route_id ? [selBus.route_id] : [], selBus.lat, selBus.lon) : null
+  const shapeStops = shape ? shape.s.map((x, i) => ({ stop_name: x[0], stop_index: i + 1, latitude: x[1], longitude: x[2] })) : []
 
   const mapBuses = buses.map(b => ({
     id: b.id, registration: b.registration, lat: b.lat, lon: b.lon, track_state: b.track_state,
@@ -55,7 +61,7 @@ export default function LiveMapPage() {
 
       <div style={{ flex: 1, position: 'relative', minHeight: 0 }}>
         {cfg?.enabled !== false ? (
-          <LiveMap fitKey="citywide" buses={mapBuses} selectedId={sel} onSelect={setSel} />
+          <LiveMap fitKey="citywide" stops={shapeStops} path={shape?.p} buses={mapBuses} selectedId={sel} onSelect={setSel} />
         ) : (
           <div style={{ padding: 30, textAlign: 'center', color: 'var(--mute)', fontSize: 14 }}>{t('trackingOff')}</div>
         )}

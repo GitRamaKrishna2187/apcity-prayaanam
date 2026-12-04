@@ -32,6 +32,7 @@ export interface LiveBusRow {
   lat: number
   lon: number
   speed_kmph: number | null
+  trip_id?: string | null
 }
 
 interface StopCoord {
@@ -91,7 +92,7 @@ export async function fetchLiveBuses(routeNos: string[]): Promise<LiveBusRow[]> 
   if (routeNos.length === 0) return []
   const { data, error } = await supabase
     .from('v_route_live')
-    .select('app_route_no,registration,lat,lon,speed_kmph,feed_ts,track_state')
+    .select('app_route_no,registration,lat,lon,speed_kmph,feed_ts,track_state,trip_id')
     .in('app_route_no', routeNos)
   if (error) throw error
   const seen = new Set<string>()
@@ -116,6 +117,7 @@ export async function fetchLiveBuses(routeNos: string[]): Promise<LiveBusRow[]> 
       lat: r.lat,
       lon: r.lon,
       speed_kmph: r.speed_kmph,
+      trip_id: r.trip_id,
     })
   }
   return out
@@ -169,6 +171,7 @@ export interface AnyLiveBus {
   speed_kmph: number | null
   feed_ts: string
   route_id: string | null
+  trip_id: string | null
   depot: string | null
   track_state: TrackState
 }
@@ -177,7 +180,7 @@ export interface AnyLiveBus {
 export async function fetchAllLive(cfg: RtConfig): Promise<AnyLiveBus[]> {
   const { data, error } = await supabase
     .from('rt_vehicle_latest')
-    .select('registration,lat,lon,speed_kmph,feed_ts,route_id,depot')
+    .select('registration,lat,lon,speed_kmph,feed_ts,route_id,trip_id,depot')
   if (error) throw error
   const now = Date.now()
   const out: AnyLiveBus[] = []
@@ -186,7 +189,7 @@ export async function fetchAllLive(cfg: RtConfig): Promise<AnyLiveBus[]> {
     if (age >= cfg.offlineAfterS) continue
     out.push({
       id: r.registration, registration: r.registration, lat: r.lat, lon: r.lon,
-      speed_kmph: r.speed_kmph, feed_ts: r.feed_ts, route_id: r.route_id, depot: r.depot,
+      speed_kmph: r.speed_kmph, feed_ts: r.feed_ts, route_id: r.route_id, trip_id: r.trip_id, depot: r.depot,
       track_state: age < cfg.staleAfterS ? 'live' : 'last_seen',
     })
   }
@@ -201,4 +204,12 @@ export async function getGtfsToApp(): Promise<Record<string, string>> {
     for (const r of data || []) m[r.gtfs_route_id] = r.app_route_no
     return m
   } catch { return {} }
+}
+
+// gtfs route_ids mapped to one app route
+export async function getGtfsIdsForApp(routeNo: string): Promise<string[]> {
+  try {
+    const { data } = await supabase.from('route_xwalk').select('gtfs_route_id').eq('app_route_no', routeNo)
+    return (data || []).map(r => r.gtfs_route_id)
+  } catch { return [] }
 }

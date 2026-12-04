@@ -4,7 +4,8 @@ import { useLang } from '../i18n/LanguageContext'
 import { supabase } from '../lib/supabase'
 import StatusBar from './StatusBar'
 import LiveMap from './LiveMap'
-import { getRtConfig, isRouteDisabled, fetchLiveBuses, nearestStopIndex, ageLabel, gtfsLabel, RT_ATTRIBUTION_URL } from '../lib/tracking'
+import { loadShapes, pickShape, currentStopOnShape } from '../lib/shapes'
+import { getRtConfig, isRouteDisabled, fetchLiveBuses, nearestStopIndex, getGtfsIdsForApp, ageLabel, gtfsLabel, RT_ATTRIBUTION_URL } from '../lib/tracking'
 
 interface Stop {
   id: string
@@ -28,6 +29,7 @@ interface BusRow {
   track_state?: string   // live | last_seen — set for real feed buses only
   last_gps_update?: string
   lat?: number
+  trip_id?: string | null
   lon?: number
 }
 
@@ -260,6 +262,7 @@ export default function BusDetail() {
   const [rtOn, setRtOn]         = useState(false)
   const [disabled, setDisabled] = useState(false)
   const [sheetOpen, setSheetOpen] = useState(true)
+  const [shapeData, setShapeData] = useState<{ f: Awaited<ReturnType<typeof loadShapes>>; ids: string[] } | null>(null)
 
   const fetchData = useCallback(async () => {
     if (!routeNo) return
@@ -292,6 +295,10 @@ export default function BusDetail() {
         busRows = data
       }
       const bRes = { data: busRows }
+      if (cfg.enabled) {
+        const [f, ids] = await Promise.all([loadShapes(), getGtfsIdsForApp(routeNo)])
+        setShapeData({ f, ids })
+      }
 
       if (rRes.data) setRoute(rRes.data)
       if (sRes.data) setStops(sRes.data)
@@ -407,6 +414,14 @@ export default function BusDetail() {
 
   // ── Feed ON: map-first layout (map on top, bottom sheet with bus + stops) ──────────────
   if (rtOn) {
+    const refBus = selBus || buses[0]
+    const shape = shapeData?.f ? pickShape(shapeData.f, refBus?.trip_id, shapeData.ids, refBus?.lat, refBus?.lon) : null
+    const viewStops = shape
+      ? shape.s.map((x, i) => ({ id: `g${i}`, stop_name: x[0], stop_index: i + 1, latitude: x[1], longitude: x[2] }))
+      : stops
+    const rtIdx = !selBus ? 0
+      : shape && selBus.lat != null && selBus.lon != null ? currentStopOnShape(shape, selBus.lat, selBus.lon)
+      : currentIdx
     const mapBuses = buses.map(b => ({
       id: b.id, registration: b.registration, lat: b.lat, lon: b.lon,
       track_state: b.track_state, last_gps_update: b.last_gps_update,
@@ -422,7 +437,7 @@ export default function BusDetail() {
         </div>
 
         <div style={{ flex: 1, position: 'relative', minHeight: 160 }}>
-          <LiveMap fitKey={route.route_no} stops={stops} buses={mapBuses} selectedId={selBus?.id}
+          <LiveMap fitKey={`${route.route_no}:${shape ? 'g' : 's'}`} stops={viewStops} path={shape?.p} buses={mapBuses} selectedId={selBus?.id}
             onSelect={id => { const b = buses.find(x => x.id === id); if (b) setSelBus(b) }} />
           {buses.length === 0 && (
             <div style={{ position: 'absolute', top: 12, left: '50%', transform: 'translateX(-50%)', background: 'white', borderRadius: 20, padding: '6px 14px', fontSize: 12, fontWeight: 600, color: 'var(--text)', boxShadow: '0 2px 10px rgba(0,0,0,0.2)', zIndex: 500, whiteSpace: 'nowrap' }}>
@@ -468,10 +483,10 @@ export default function BusDetail() {
           <div style={{ flex: 1, overflowY: 'auto', padding: '0 16px 12px', borderTop: '1px solid #F0F4FA' }}>
             <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--mute)', textTransform: 'uppercase' as const, letterSpacing: 0.5, margin: '10px 0 8px' }}>{t('stopsLabel')}</div>
             <div style={{ position: 'relative', paddingLeft: 26 }}>
-              {stops.map((stop, idx) => {
-                const isLast = idx === stops.length - 1
-                const passed = !!selBus && stop.stop_index < currentIdx
-                const here = !!selBus && stop.stop_index === currentIdx
+              {viewStops.map((stop, idx) => {
+                const isLast = idx === viewStops.length - 1
+                const passed = !!selBus && stop.stop_index < rtIdx
+                const here = !!selBus && stop.stop_index === rtIdx
                 return (
                   <div key={stop.id} style={{ position: 'relative', paddingBottom: isLast ? 0 : 16 }}>
                     {!isLast && <div style={{ position: 'absolute', left: -17, top: 14, bottom: -2, width: 2, background: passed ? '#1A7A4A' : '#E2E8F0' }} />}

@@ -22,6 +22,7 @@ export interface MapBus {
 interface Props {
   fitKey: string           // map re-fits when this changes (route / screen)
   stops?: MapStop[]
+  path?: [number, number][]   // road-following route line (GTFS shape); falls back to joining stops
   buses: MapBus[]
   selectedId?: string
   onSelect?: (id: string) => void
@@ -57,7 +58,7 @@ function glide(entry: Entry, to: L.LatLngTuple, ms = 900) {
 
 // Live map: persistent bus markers that glide to new positions (no flicker on refresh),
 // smooth fly-to on selection, route line + stops. Tiles © OpenStreetMap contributors.
-export default function LiveMap({ fitKey, stops = [], buses, selectedId, onSelect }: Props) {
+export default function LiveMap({ fitKey, stops = [], path, buses, selectedId, onSelect }: Props) {
   const elRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<L.Map | null>(null)
   const stopLayer = useRef<L.LayerGroup | null>(null)
@@ -97,7 +98,7 @@ export default function LiveMap({ fitKey, stops = [], buses, selectedId, onSelec
     const pts = stops
       .filter(s => s.latitude != null && s.longitude != null)
       .sort((a, b) => a.stop_index - b.stop_index)
-    const ll = pts.map(s => [s.latitude as number, s.longitude as number] as L.LatLngTuple)
+    const ll = path && path.length > 1 ? (path as L.LatLngTuple[]) : pts.map(s => [s.latitude as number, s.longitude as number] as L.LatLngTuple)
     if (ll.length > 1) L.polyline(ll, { color: '#1B3A6B', weight: 5, opacity: 0.6, lineJoin: 'round' }).addTo(layer)
     pts.forEach((s, i) => {
       const end = i === 0 || i === pts.length - 1
@@ -105,7 +106,7 @@ export default function LiveMap({ fitKey, stops = [], buses, selectedId, onSelec
         radius: end ? 6 : 4, color: '#1B3A6B', weight: 2, fillColor: end ? '#1B3A6B' : '#fff', fillOpacity: 1,
       }).bindTooltip(s.stop_name).addTo(layer)
     })
-  }, [stops])
+  }, [stops, path])
 
   // buses: create / glide / restyle / remove — never clear and redraw
   useEffect(() => {
@@ -143,6 +144,7 @@ export default function LiveMap({ fitKey, stops = [], buses, selectedId, onSelec
     // fit once per fitKey so refreshes never fight the user's panning
     if (fittedFor.current !== fitKey) {
       const all: L.LatLngTuple[] = [
+        ...(path || []).map(p => p as L.LatLngTuple),
         ...stops.filter(s => s.latitude != null && s.longitude != null).map(s => [s.latitude as number, s.longitude as number] as L.LatLngTuple),
         ...live.map(b => [b.lat as number, b.lon as number] as L.LatLngTuple),
       ]
@@ -151,7 +153,7 @@ export default function LiveMap({ fitKey, stops = [], buses, selectedId, onSelec
         fittedFor.current = fitKey
       }
     }
-  }, [buses, stops, selectedId, fitKey])
+  }, [buses, stops, path, selectedId, fitKey])
 
   // fly to the bus when the selection changes
   useEffect(() => {
