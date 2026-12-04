@@ -123,6 +123,9 @@ body{font-family:'Segoe UI',Arial,sans-serif;background:var(--gray);min-height:1
 </style>
 </head>
 <body>
+<div id="disabledBanner" style="display:none;background:#FFF3E0;color:#9A6700;border:1.5px solid #F5A623;border-radius:10px;margin:12px;padding:12px 14px;font:600 13px/1.4 system-ui,sans-serif;">
+  ⏸ Route 2047 GPS tracking is temporarily disabled. No location is read or sent while this notice is shown.
+</div>
 <div class="wrap">
 
   <div class="hdr">
@@ -273,6 +276,9 @@ const SB_URL   = 'https://cestbejutcylclapdqqy.supabase.co'
 const SB_KEY   = 'sb_publishable_rwLvAUcUG9TgLRXm4f6AuQ_5a0XBJ0E'
 const PROX_M   = 300        // Haversine threshold in metres — "at this stop" radius
 const PUSH_MS  = 5000       // push every 5 seconds
+// Route 2047 / phone-GPS tracking is temporarily OFF (live tracking now comes from the reclaim.city feed).
+// Set to true to re-enable. While false, no geolocation is read and nothing is written to Supabase.
+const TRACKER_ENABLED = false
 
 // ── Supabase helpers ───────────────────────────
 const SB_HDR = {
@@ -567,6 +573,7 @@ function onBusConfirmed(registration) {
 
 // ── Push GPS + Haversine result to Supabase ────
 async function pushGPS() {
+  if (!TRACKER_ENABLED) return
   if (curLat === null) return
 
   // Distance from current position to EVERY stop, across ALL routes
@@ -661,6 +668,7 @@ function onPosErr(e) {
 
 // ── Start / Stop ───────────────────────────────
 function startTracking() {
+  if (!TRACKER_ENABLED) { log('Tracker is temporarily disabled','warn'); return }
   if (tracking) return
   if (!navigator.geolocation) { log('Geolocation not supported','err'); return }
   tracking = true
@@ -696,6 +704,12 @@ function stopTracking() {
 
 // ── Boot ───────────────────────────────────────
 async function boot() {
+  if (!TRACKER_ENABLED) {
+    document.getElementById('disabledBanner').style.display = 'block'
+    document.getElementById('btnMain').disabled = true
+    log('Route 2047 tracker is temporarily disabled — not connecting.', 'warn')
+    return
+  }
   log('Connecting to Supabase...')
 
   // 1 — load EVERY stop, across EVERY route (needed so GPS can be matched
