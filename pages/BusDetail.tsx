@@ -4,7 +4,7 @@ import { useLang } from '../i18n/LanguageContext'
 import { supabase } from '../lib/supabase'
 import StatusBar from './StatusBar'
 import LiveMap from './LiveMap'
-import { getRtConfig, isRouteDisabled, fetchLiveBuses, nearestStopIndex, RT_ATTRIBUTION_URL } from '../lib/tracking'
+import { getRtConfig, isRouteDisabled, fetchLiveBuses, nearestStopIndex, ageLabel, gtfsLabel, RT_ATTRIBUTION_URL } from '../lib/tracking'
 
 interface Stop {
   id: string
@@ -259,6 +259,7 @@ export default function BusDetail() {
   const [booked, setBooked]     = useState(false)
   const [rtOn, setRtOn]         = useState(false)
   const [disabled, setDisabled] = useState(false)
+  const [sheetOpen, setSheetOpen] = useState(true)
 
   const fetchData = useCallback(async () => {
     if (!routeNo) return
@@ -344,7 +345,7 @@ export default function BusDetail() {
 
   useEffect(() => { fetchData() }, [fetchData])
   useEffect(() => {
-    const iv = setInterval(fetchData, 25000)
+    const iv = setInterval(fetchData, 15000)
     return () => clearInterval(iv)
   }, [fetchData])
   useEffect(() => {
@@ -403,6 +404,98 @@ export default function BusDetail() {
         selBus.status
       )
     : 1
+
+  // ── Feed ON: map-first layout (map on top, bottom sheet with bus + stops) ──────────────
+  if (rtOn) {
+    const mapBuses = buses.map(b => ({
+      id: b.id, registration: b.registration, lat: b.lat, lon: b.lon,
+      track_state: b.track_state, last_gps_update: b.last_gps_update,
+      tip: `${b.registration} · ${ageLabel(b.last_gps_update)}`,
+    }))
+    return (
+      <div className="phone-shell" style={{ display: 'flex', flexDirection: 'column', height: '100dvh', minHeight: 0, overflow: 'hidden' }}>
+        <StatusBar />
+        <div style={{ background: 'var(--blue)', padding: '8px 14px 12px', display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
+          <button onClick={() => nav(-1)} style={{ width: 32, height: 32, borderRadius: '50%', background: 'rgba(255,255,255,0.15)', border: 'none', color: 'white', fontSize: 16, cursor: 'pointer', flexShrink: 0 }}>←</button>
+          <div style={{ fontFamily: 'Rajdhani,sans-serif', fontSize: 22, fontWeight: 700, color: 'white', lineHeight: 1 }}>{route.route_no}</div>
+          <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.8)', minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{route.from_stop} – {route.to_stop}</div>
+        </div>
+
+        <div style={{ flex: 1, position: 'relative', minHeight: 160 }}>
+          <LiveMap fitKey={route.route_no} stops={stops} buses={mapBuses} selectedId={selBus?.id}
+            onSelect={id => { const b = buses.find(x => x.id === id); if (b) setSelBus(b) }} />
+          {buses.length === 0 && (
+            <div style={{ position: 'absolute', top: 12, left: '50%', transform: 'translateX(-50%)', background: 'white', borderRadius: 20, padding: '6px 14px', fontSize: 12, fontWeight: 600, color: 'var(--text)', boxShadow: '0 2px 10px rgba(0,0,0,0.2)', zIndex: 500, whiteSpace: 'nowrap' }}>
+              {t('noLiveBusNow')}
+            </div>
+          )}
+        </div>
+
+        <div style={{
+          position: 'relative', zIndex: 600, background: 'white', borderRadius: '18px 18px 0 0', marginTop: -14,
+          boxShadow: '0 -6px 24px rgba(13,43,94,0.18)', display: 'flex', flexDirection: 'column',
+          height: sheetOpen ? '46%' : 118, transition: 'height .35s cubic-bezier(.2,.8,.2,1)', flexShrink: 0,
+        }}>
+          <button onClick={() => setSheetOpen(o => !o)} aria-label="Toggle details"
+            style={{ background: 'none', border: 'none', padding: '8px 0 4px', cursor: 'pointer', flexShrink: 0 }}>
+            <div style={{ width: 38, height: 4, borderRadius: 2, background: '#D1DCF0', margin: '0 auto' }} />
+          </button>
+
+          {buses.length > 1 && (
+            <div style={{ display: 'flex', gap: 6, overflowX: 'auto', padding: '0 14px 8px', flexShrink: 0 }}>
+              {buses.map(b => (
+                <button key={b.id} onClick={() => setSelBus(b)} style={{
+                  padding: '5px 12px', borderRadius: 20, whiteSpace: 'nowrap', fontSize: 11, fontWeight: 600, cursor: 'pointer',
+                  border: `1.5px solid ${selBus?.id === b.id ? 'var(--blue)' : '#E2E8F0'}`,
+                  background: selBus?.id === b.id ? 'var(--blue)' : 'white',
+                  color: selBus?.id === b.id ? 'white' : 'var(--text)', transition: 'all .2s ease',
+                }}>{b.registration}</button>
+              ))}
+            </div>
+          )}
+
+          <div style={{ padding: '0 16px 8px', flexShrink: 0 }}>
+            {selBus ? (
+              <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
+                <span style={{ fontFamily: 'Rajdhani,sans-serif', fontSize: 20, fontWeight: 700, color: 'var(--text)' }}>{selBus.registration}</span>
+                <span style={{ fontSize: 12, color: 'var(--mute)' }}>Last updated {ageLabel(selBus.last_gps_update)}</span>
+              </div>
+            ) : (
+              <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--mute)' }}>{t('noLiveBusNow')}</div>
+            )}
+          </div>
+
+          <div style={{ flex: 1, overflowY: 'auto', padding: '0 16px 12px', borderTop: '1px solid #F0F4FA' }}>
+            <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--mute)', textTransform: 'uppercase' as const, letterSpacing: 0.5, margin: '10px 0 8px' }}>{t('stopsLabel')}</div>
+            <div style={{ position: 'relative', paddingLeft: 26 }}>
+              {stops.map((stop, idx) => {
+                const isLast = idx === stops.length - 1
+                const passed = !!selBus && stop.stop_index < currentIdx
+                const here = !!selBus && stop.stop_index === currentIdx
+                return (
+                  <div key={stop.id} style={{ position: 'relative', paddingBottom: isLast ? 0 : 16 }}>
+                    {!isLast && <div style={{ position: 'absolute', left: -17, top: 14, bottom: -2, width: 2, background: passed ? '#1A7A4A' : '#E2E8F0' }} />}
+                    <div style={{
+                      position: 'absolute', left: -24, top: 2, width: here ? 16 : 12, height: here ? 16 : 12,
+                      marginLeft: here ? -2 : 0, borderRadius: '50%', boxSizing: 'border-box',
+                      background: here ? 'var(--blue)' : passed ? '#1A7A4A' : 'white',
+                      border: `2.5px solid ${here ? 'var(--blue)' : passed ? '#1A7A4A' : '#D1DCF0'}`,
+                      boxShadow: here ? '0 0 0 4px rgba(27,58,107,0.18)' : 'none',
+                    }} />
+                    <div style={{ fontSize: here ? 14 : 13, fontWeight: here ? 700 : 500, color: here ? 'var(--blue)' : passed ? '#1A7A4A' : 'var(--text)', lineHeight: '18px' }}>{stop.stop_name}</div>
+                  </div>
+                )
+              })}
+            </div>
+            <div style={{ fontSize: 11, color: 'var(--mute)', marginTop: 16 }}>{t('onHoldNote')}</div>
+            <div style={{ fontSize: 10, color: 'var(--mute)', marginTop: 6 }}>
+              <a href={RT_ATTRIBUTION_URL} target="_blank" rel="noreferrer" style={{ color: 'var(--mute)' }}>{t('liveSource')}</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    )
+  }
 
   const baseFare  = Math.round(route.distance_km * (FARE_RATES[route.bus_type] || 2))
   // The reservation fee was an app-side invention (no column backs it) and is
@@ -531,26 +624,6 @@ export default function BusDetail() {
                 Showing route history. Select an upcoming bus above for live tracking.
               </div>
             </div>
-          </div>
-        )}
-
-        {/* LIVE MAP — real buses from the reclaim.city feed */}
-        {rtOn && (
-          <div style={{ background: 'white', margin: '14px 14px 0', borderRadius: 12, padding: 10, boxShadow: 'var(--shadow)' }}>
-            <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--mute)', textTransform: 'uppercase' as const, letterSpacing: 0.5, margin: '2px 4px 8px', display: 'flex', justifyContent: 'space-between' }}>
-              <span>🗺️ {t('liveMap')}</span>
-              <span style={{ fontSize: 10, color: 'var(--blue)', fontWeight: 500 }}>{buses.length} {buses.length === 1 ? 'BUS' : 'BUSES'}</span>
-            </div>
-            <LiveMap
-              routeKey={route.route_no}
-              stops={stops}
-              buses={buses}
-              selectedId={selBus?.id}
-              onSelect={id => { const b = buses.find(x => x.id === id); if (b) setSelBus(b) }}
-            />
-            {buses.length === 0 && (
-              <div style={{ fontSize: 12, color: 'var(--mute)', padding: '8px 4px 2px' }}>{t('noLiveBuses')}</div>
-            )}
           </div>
         )}
 

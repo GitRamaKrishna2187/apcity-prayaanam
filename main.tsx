@@ -6,6 +6,7 @@ import './index.css'
 import Home from './pages/Home'
 import Buses from './pages/Buses'
 import BusDetail from './pages/BusDetail'
+import LiveMapPage from './pages/LiveMapPage'
 import EPass from './pages/EPass'
 import Tickets from './pages/Tickets'
 import Timetable from './pages/Timetable'
@@ -18,6 +19,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
         <Routes>
           <Route path="/"          element={<Home />} />
           <Route path="/buses"     element={<Buses />} />
+          <Route path="/map"       element={<LiveMapPage />} />
 
           {/* /bus?route=52S%2F52V — search param for routes containing slashes */}
           <Route path="/bus"       element={<BusDetail />} />
