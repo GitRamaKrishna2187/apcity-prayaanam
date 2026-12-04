@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useLang } from '../i18n/LanguageContext'
 import { supabase } from '../lib/supabase'
 import StatusBar from './StatusBar'
+import { getRtConfig, isRouteDisabled, fetchLiveBuses, RT_ATTRIBUTION_URL } from '../lib/tracking'
 
 interface BusRow {
   id: string
@@ -15,6 +16,7 @@ interface BusRow {
   arrival_time: string
   delay_mins: number
   last_gps_update: string
+  track_state?: string   // live | last_seen — set for real feed buses only
 }
 
 interface RouteGroup {
@@ -45,17 +47,6 @@ const STATUS_BG: Record<string, string> = {
 }
 const STATUS_COLORS_COMPLETED = '#9CA3AF'  // grey for completed
 
-function occColor(pct: number) {
-  if (pct >= 85) return '#C0392B'
-  if (pct >= 60) return '#F5A623'
-  return '#1A7A4A'
-}
-function occLabel(pct: number) {
-  if (pct >= 85) return 'Almost Full'
-  if (pct >= 60) return 'Filling Up'
-  if (pct === 0) return 'Empty'
-  return 'Available'
-}
 function minsToHHMM(mins: number) {
   const h = Math.floor(mins / 60), m = mins % 60
   if (h === 0) return `${m} min`
@@ -92,6 +83,7 @@ function gpsAgeMins(bus: BusRow): number | null {
   return Math.floor((Date.now() - new Date(bus.last_gps_update).getTime()) / 60000)
 }
 function isStaleGPS(bus: BusRow): boolean {
+  if (bus.track_state) return bus.track_state === 'last_seen'  // real feed: server-side freshness state
   const age = gpsAgeMins(bus)
   return age !== null && age >= STALE_THRESHOLD_MINS
 }
@@ -180,11 +172,14 @@ export default function Buses() {
   const [quickFilter, setQuickFilter] = useState('all')
   const [routeSearch, setRouteSearch] = useState(routeParam || '')
   const [expanded, setExpanded]       = useState<Record<string, boolean>>({})
+  const [rtOn, setRtOn]               = useState(false)
 
   const fetchData = useCallback(async () => {
     setLoading(true)
     try {
       let matchedRoutes: RouteGroup[] = []
+      const cfg = await getRtConfig()
+      setRtOn(cfg.enabled)
 
       if (routeParam) {
         // ── Route number search ───────────────────────────────────────────────
@@ -239,15 +234,25 @@ export default function Buses() {
         matchedRoutes = (rd || []).map(r => ({ ...r, buses: [] }))
       }
 
+      // Routes switched off in app_config (e.g. 2047) are hidden everywhere
+      matchedRoutes = matchedRoutes.filter(r => !isRouteDisabled(cfg, r.route_no))
       if (matchedRoutes.length === 0) { setGroups([]); setLoading(false); return }
 
       // ── Fetch buses ─────────────────────────────────────────────────────────
       const routeNos = matchedRoutes.map(r => r.route_no)
-      const { data: busData } = await supabase
-        .from('buses')
-        .select('id,registration,route_no,status,current_stop_index,seats_occupied,departure_time,arrival_time,delay_mins,last_gps_update')
-        .in('route_no', routeNos)
-        .order('departure_time', { ascending: true })
+      // Feed ON  → real buses from the reclaim.city feed (rt_* tables, matched to routes via route_xwalk)
+      // Feed OFF → legacy demo `buses` table (unchanged)
+      let busData: BusRow[] | null = null
+      if (cfg.enabled) {
+        try { busData = await fetchLiveBuses(routeNos) } catch (e) { console.error(e); busData = [] }
+      } else {
+        const { data } = await supabase
+          .from('buses')
+          .select('id,registration,route_no,status,current_stop_index,seats_occupied,departure_time,arrival_time,delay_mins,last_gps_update')
+          .in('route_no', routeNos)
+          .order('departure_time', { ascending: true })
+        busData = data
+      }
 
       // ── Assign buses to routes, filter to relevant only ─────────────────────
       // Only real buses from the buses table — no timetable synthesis
@@ -289,7 +294,6 @@ export default function Buses() {
 
   const filtered = groups.filter(g => {
     if (typeFilter !== 'all' && g.bus_type !== typeFilter) return false
-    if (quickFilter === 'seats') return g.buses.some(b => Math.round((b.seats_occupied / g.capacity) * 100) < 85 && b.status === 'running')
     if (quickFilter === 'express') return g.bus_type === 'metro_express' || g.bus_type === 'metro_luxury'
     // Route number search bar filter
     if (routeSearch.trim()) {
@@ -392,7 +396,7 @@ export default function Buses() {
       </div>
 
       <div style={{ display: 'flex', gap: 8, padding: '10px 14px', overflowX: 'auto' }}>
-        {[{ id:'all', label: t('allBuses') }, { id:'seats', label:'🟢 Available Seats' }, { id:'express', label:'⚡ Express' }].map(f => (
+        {[{ id:'all', label: t('allBuses') }, { id:'express', label:'⚡ Express' }].map(f => (
           <button key={f.id} onClick={() => setQuickFilter(f.id)} style={{ padding: '6px 14px', borderRadius: 20, whiteSpace: 'nowrap', border: `1.5px solid ${quickFilter===f.id?'var(--blue)':'#D1DCF0'}`, background: quickFilter===f.id?'var(--blue)':'white', color: quickFilter===f.id?'white':'var(--mute)', fontSize: 12, fontWeight: 500, cursor: 'pointer' }}>{f.label}</button>
         ))}
       </div>
@@ -413,7 +417,7 @@ export default function Buses() {
                 ? 'Try a different number — e.g. 900R, 400, 38J, 10K, 52S'
                 : fromParam && toParam
                 ? `No buses between ${fromParam} and ${toParam} right now`
-                : 'All routes have completed trips for this period'}
+                : rtOn ? t('noLiveBuses') : 'All routes have completed trips for this period'}
             </div>
             {routeSearch && (
               <button onClick={() => setRouteSearch('')}
@@ -443,7 +447,6 @@ export default function Buses() {
             }) ||
             group.buses.find(b => b.status === 'running') ||
             group.buses[0]
-          const occPct = primaryBus ? Math.min(100, Math.round((primaryBus.seats_occupied / group.capacity) * 100)) : 0
           const isExpanded = expanded[group.route_no]
 
           return (
@@ -489,20 +492,15 @@ export default function Buses() {
               <div style={{ padding: '8px 14px 10px', background: 'var(--gray)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                 <div style={{ flex: 1 }}>
                   <div style={{ fontSize: 10, color: 'var(--mute)', marginBottom: 3, textTransform: 'uppercase' as const, letterSpacing: 0.3, display: 'flex', alignItems: 'center', gap: 6 }}>
-                    Occupancy
+                    {t('liveTracking')}
                     {primaryBus && isStaleGPS(primaryBus) && (
-                      <span style={{ fontSize: 9, fontWeight: 700, padding: '1px 6px', borderRadius: 20, background: '#FFF3E0', color: '#9A6700' }}>⚠ STALE</span>
+                      <span style={{ fontSize: 9, fontWeight: 700, padding: '1px 6px', borderRadius: 20, background: '#FFF3E0', color: '#9A6700' }}>⚠ {t('lastSeen')}</span>
                     )}
                   </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <div className="occ-bar-track" style={{ width: 90 }}>
-                      <div className="occ-bar-fill" style={{ width: `${occPct}%`, background: primaryBus && isStaleGPS(primaryBus) ? '#C2C8D2' : occColor(occPct) }} />
-                    </div>
-                    <span style={{ fontSize: 11, fontWeight: 700, color: primaryBus && isStaleGPS(primaryBus) ? '#9A6700' : occColor(occPct) }}>{occPct}%</span>
+                  <div style={{ fontSize: 11, fontWeight: 600, color: primaryBus && isStaleGPS(primaryBus) ? '#9A6700' : 'var(--mute)' }}>
+                    {primaryBus && !hasSchedule(primaryBus) ? (isStaleGPS(primaryBus) ? `${t('lastUpdated')} ${staleLabel(primaryBus)}` : `🛰️ ${t('updatingLive')}`) : '—'}
                   </div>
-                  <div style={{ fontSize: 10, color: primaryBus && isStaleGPS(primaryBus) ? '#9A6700' : occColor(occPct), fontWeight: 600, marginTop: 2 }}>
-                    {primaryBus && isStaleGPS(primaryBus) ? `Last updated ${staleLabel(primaryBus)}` : occLabel(occPct)}
-                  </div>
+                  <div style={{ fontSize: 10, color: 'var(--mute)', marginTop: 2 }}>{t('occupancyHold')}</div>
                 </div>
                 {primaryBus && (
                   <div style={{ textAlign: 'center', marginLeft: 10 }}>
@@ -524,19 +522,12 @@ export default function Buses() {
                 </button>
 
                 {group.buses.slice(0, isExpanded ? group.buses.length : 3).map((bus, idx) => {
-                  const bPct = Math.min(100, Math.round((bus.seats_occupied / group.capacity) * 100))
                   const bStale = isStaleGPS(bus)
                   return (
                     <div key={bus.id} style={{ padding: '7px 14px', background: (() => { if (!hasSchedule(bus)) return idx%2===0?'white':'var(--gray)'; const n=nowISTMins(),a=timeToMins(bus.arrival_time); return n>a&&bus.status!=='breakdown'&&bus.status!=='delayed' ? '#F8F8F8' : idx%2===0?'white':'var(--gray)' })(), display: 'flex', alignItems: 'center', gap: 8, borderTop: '1px solid #F0F4FA', opacity: (() => { if (!hasSchedule(bus)) return 1; const n=nowISTMins(),a=timeToMins(bus.arrival_time); return n>a&&bus.status!=='breakdown'&&bus.status!=='delayed' ? 0.45 : 1 })() }}>
                       <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text)', minWidth: 100 }}>{bus.registration}</div>
                       <div style={{ fontSize: 11, color: bStale ? '#9A6700' : 'var(--mute)', fontWeight: bStale ? 600 : 400, flex: 1 }}>
                         {hasSchedule(bus) ? `🕐 ${bus.departure_time}` : bStale ? `⚠ Stale · ${staleLabel(bus)}` : '🛰️ Live GPS'}
-                      </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                        <div className="occ-bar-track" style={{ width: 40 }}>
-                          <div className="occ-bar-fill" style={{ width: `${bPct}%`, background: bStale ? '#C2C8D2' : occColor(bPct) }} />
-                        </div>
-                        <span style={{ fontSize: 10, color: bStale ? '#9A6700' : occColor(bPct), fontWeight: 700 }}>{bPct}%</span>
                       </div>
                       <div style={{ fontSize: 10, fontWeight: 700, padding: '2px 7px', borderRadius: 20, background: STATUS_BG[bus.status] || '#F3F4F6', color: STATUS_COLORS[bus.status] || 'var(--mute)', textTransform: 'uppercase' as const, display: 'flex', alignItems: 'center', gap: 3 }}>
                         {bus.status === 'running' && <span className="live-dot" style={{ width: 5, height: 5 }} />}
@@ -556,6 +547,11 @@ export default function Buses() {
             </div>
           )
         })}
+        {rtOn && (
+          <div style={{ textAlign: 'center', fontSize: 10, color: 'var(--mute)', padding: '4px 14px 0' }}>
+            <a href={RT_ATTRIBUTION_URL} target="_blank" rel="noreferrer" style={{ color: 'var(--mute)' }}>{t('liveSource')}</a>
+          </div>
+        )}
         <div style={{ height: 20 }} />
       </div>
 

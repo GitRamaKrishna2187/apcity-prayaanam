@@ -3,12 +3,15 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useLang } from '../i18n/LanguageContext'
 import { supabase } from '../lib/supabase'
 import StatusBar from './StatusBar'
+import { getRtConfig, isRouteDisabled, fetchLiveBuses, nearestStopIndex, RT_ATTRIBUTION_URL } from '../lib/tracking'
 
 interface Stop {
   id: string
   stop_name: string
   stop_index: number
   landmark: string
+  latitude?: number | null
+  longitude?: number | null
 }
 
 interface BusRow {
@@ -21,6 +24,8 @@ interface BusRow {
   departure_time: string
   arrival_time: string
   delay_mins: number
+  track_state?: string   // live | last_seen — set for real feed buses only
+  last_gps_update?: string
 }
 
 interface RouteInfo {
@@ -249,15 +254,40 @@ export default function BusDetail() {
   const [lastSync, setLastSync] = useState(0)
   const [loading, setLoading]   = useState(true)
   const [booked, setBooked]     = useState(false)
+  const [rtOn, setRtOn]         = useState(false)
+  const [disabled, setDisabled] = useState(false)
 
   const fetchData = useCallback(async () => {
     if (!routeNo) return
     try {
-      const [rRes, sRes, bRes] = await Promise.all([
+      const cfg = await getRtConfig()
+      setRtOn(cfg.enabled)
+      if (isRouteDisabled(cfg, routeNo)) {
+        // Route switched off in app_config (e.g. 2047): show the route, no buses, no tracking
+        const { data: rd } = await supabase.from('routes').select('*').eq('route_no', routeNo).single()
+        if (rd) setRoute(rd)
+        setDisabled(true); setBuses([]); setSelBus(null)
+        return
+      }
+      setDisabled(false)
+
+      const [rRes, sRes] = await Promise.all([
         supabase.from('routes').select('*').eq('route_no', routeNo).single(),
-        supabase.from('bus_stops').select('id,stop_name,stop_index,landmark').eq('route_no', routeNo).order('stop_index', { ascending: true }),
-        supabase.from('buses').select('id,registration,route_no,status,current_stop_index,seats_occupied,departure_time,arrival_time,delay_mins').eq('route_no', routeNo).order('departure_time', { ascending: true }),
+        supabase.from('bus_stops').select('id,stop_name,stop_index,landmark,latitude,longitude').eq('route_no', routeNo).order('stop_index', { ascending: true }),
       ])
+      // Feed ON → real buses from the reclaim.city feed; position = nearest listed stop.
+      // Feed OFF → legacy demo `buses` table (unchanged).
+      let busRows: BusRow[] | null = null
+      if (cfg.enabled) {
+        try {
+          const live = await fetchLiveBuses([routeNo])
+          busRows = live.map(b => ({ ...b, current_stop_index: nearestStopIndex(b.lat, b.lon, sRes.data || []) }))
+        } catch (e) { console.error(e); busRows = [] }
+      } else {
+        const { data } = await supabase.from('buses').select('id,registration,route_no,status,current_stop_index,seats_occupied,departure_time,arrival_time,delay_mins').eq('route_no', routeNo).order('departure_time', { ascending: true })
+        busRows = data
+      }
+      const bRes = { data: busRows }
 
       if (rRes.data) setRoute(rRes.data)
       if (sRes.data) setStops(sRes.data)
@@ -333,6 +363,18 @@ export default function BusDetail() {
     </div>
   )
 
+  if (disabled) return (
+    <div className="phone-shell"><StatusBar />
+      <div style={{ padding: 24, textAlign: 'center' }}>
+        <div style={{ fontSize: 40, marginBottom: 10 }}>🚧</div>
+        <div style={{ fontFamily: 'Rajdhani,sans-serif', fontSize: 24, fontWeight: 700, color: 'var(--blue)' }}>{route.route_no}</div>
+        <div style={{ fontSize: 13, color: 'var(--mute)', margin: '4px 0 12px' }}>{route.from_stop} – {route.to_stop}</div>
+        <div style={{ fontSize: 15, fontWeight: 600, color: 'var(--text)', marginBottom: 14 }}>{t('routeUnavailable')}</div>
+        <button className="btn-primary" onClick={() => nav(-1)}>← Go Back</button>
+      </div>
+    </div>
+  )
+
   // ── Stop index: clock-simulated for scheduled buses, DB-trusted for live GPS buses ──
   const totalStops = stops.length || 5
   const busIsLiveGPS = hasSchedule(selBus) === false && !!selBus
@@ -359,14 +401,6 @@ export default function BusDetail() {
       )
     : 1
 
-  // ── KEY FIX: compute occupancy correctly ──────────────────────────────────
-  const capacity  = route.capacity
-  const occPct    = selBus
-    ? calcOccupancy(capacity, selBus.departure_time, selBus.arrival_time, selBus.seats_occupied, selBus.status)
-    : 0
-  const occupied  = Math.round((occPct / 100) * capacity)
-  const seatsLeft = capacity - occupied
-
   const baseFare  = Math.round(route.distance_km * (FARE_RATES[route.bus_type] || 2))
   // The reservation fee was an app-side invention (no column backs it) and is
   // no longer displayed, so it is out of the total too — otherwise the screen
@@ -389,10 +423,6 @@ export default function BusDetail() {
   const isCurrentlyRunning = busIsLiveGPS ? selBus?.status === 'running' : !!(selBus && depMins <= now && now <= arrMins)
   const hasNotDeparted = busIsLiveGPS ? selBus?.status === 'depot' : !!(selBus && now < depMins)
   const hasCompleted = busIsLiveGPS ? false : !!(selBus && now > arrMins)
-
-  const R    = 28
-  const circ = 2 * Math.PI * R
-  const offset = circ - (occPct / 100) * circ
 
   return (
     <div className="phone-shell">
@@ -577,43 +607,27 @@ export default function BusDetail() {
           )}
         </div>
 
-        {/* OCCUPANCY DONUT */}
+        {/* LIVE STATUS + OCCUPANCY (on hold) */}
         <div style={{ background: 'white', margin: '0 14px 14px', borderRadius: 12, padding: 14, boxShadow: 'var(--shadow)' }}>
-          <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--mute)', textTransform: 'uppercase' as const, letterSpacing: 0.5, marginBottom: 12 }}>
-            📊 {t('liveOccupancy')}
+          <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--mute)', textTransform: 'uppercase' as const, letterSpacing: 0.5, marginBottom: 10 }}>
+            🛰️ {t('liveTracking')}
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-            <div style={{ position: 'relative', width: 72, height: 72, flexShrink: 0 }}>
-              <svg width={72} height={72} style={{ transform: 'rotate(-90deg)' }}>
-                <circle cx={36} cy={36} r={R} fill="none" stroke="#E2E8F0" strokeWidth={8} />
-                <circle cx={36} cy={36} r={R} fill="none" stroke={occColor(occPct)} strokeWidth={8}
-                  strokeDasharray={circ} strokeDashoffset={offset} strokeLinecap="round"
-                  style={{ transition: 'stroke-dashoffset 0.6s ease, stroke 0.4s ease' }} />
-              </svg>
-              <div style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%,-50%)', fontFamily: 'Rajdhani,sans-serif', fontSize: 18, fontWeight: 700, color: 'var(--text)' }}>
-                {occPct}%
-              </div>
+          {rtOn && !selBus && (
+            <div style={{ fontSize: 13, color: 'var(--text)', fontWeight: 600 }}>{t('noLiveBuses')}</div>
+          )}
+          {selBus && busIsLiveGPS && (
+            <div style={{ fontSize: 13, fontWeight: 600, color: selBus.track_state === 'last_seen' ? '#9A6700' : '#1A7A4A' }}>
+              {selBus.track_state === 'last_seen' && selBus.last_gps_update
+                ? `⚠ ${t('lastSeen')} · ${Math.max(1, Math.floor((Date.now() - new Date(selBus.last_gps_update).getTime()) / 60000))} min`
+                : `${t('updatingLive')}`}
             </div>
-            <div style={{ flex: 1 }}>
-              <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text)' }}>
-                <span style={{ color: '#1A7A4A' }}>{seatsLeft} {t('seatsLeft')}</span> of {capacity}
-              </div>
-              <div style={{ fontSize: 11, color: 'var(--mute)', marginTop: 4 }}>
-                {selBus?.seats_occupied ? 'From ePoS ticket data' : 'Estimated from time of day'}
-              </div>
-              <div style={{ display: 'inline-block', marginTop: 6, padding: '4px 10px', borderRadius: 20, fontSize: 11, fontWeight: 600, background: occPct >= 85 ? '#FDECEA' : occPct >= 60 ? '#FFF3E0' : '#E8F5E9', color: occColor(occPct) }}>
-                {occMsg(occPct)}
-              </div>
+          )}
+          <div style={{ fontSize: 12, color: 'var(--mute)', marginTop: 8 }}>📊 {t('occupancyHold')}</div>
+          {rtOn && (
+            <div style={{ fontSize: 10, color: 'var(--mute)', marginTop: 10 }}>
+              <a href={RT_ATTRIBUTION_URL} target="_blank" rel="noreferrer" style={{ color: 'var(--mute)' }}>{t('liveSource')}</a>
             </div>
-          </div>
-          <div style={{ marginTop: 14 }}>
-            <div style={{ height: 8, background: '#E2E8F0', borderRadius: 4, overflow: 'hidden' }}>
-              <div style={{ height: '100%', borderRadius: 4, width: `${occPct}%`, background: occColor(occPct), transition: 'width 0.6s ease' }} />
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 4, fontSize: 10, color: 'var(--mute)' }}>
-              <span>0% Empty</span><span>60% Filling</span><span>100% Full</span>
-            </div>
-          </div>
+          )}
         </div>
 
         {/* FARE */}
