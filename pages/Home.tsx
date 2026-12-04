@@ -4,6 +4,8 @@ import { useLang } from '../i18n/LanguageContext'
 import { supabase } from '../lib/supabase'
 import type { Language } from '../i18n/LanguageContext'
 import StatusBar from './StatusBar'
+import { getRtConfig } from '../lib/tracking'
+import { loadShapes, suggestStops } from '../lib/shapes'
 
 interface Stop { stop_name: string; city: string }
 interface Announcement { id: string; message: string; type: string }
@@ -52,6 +54,14 @@ export default function Home() {
 
   async function fetchSugg(q: string, setter: (s: Stop[]) => void) {
     if (q.length < 2) { setter([]); return }
+    // Live feed on: stop names come from the reclaim.city feed (real stops), not the app's old demo list
+    try {
+      const cfg = await getRtConfig()
+      if (cfg.enabled) {
+        const f = await loadShapes()
+        if (f) { setter(suggestStops(f, q).map(s => ({ stop_name: s.name, city: `${s.routes} route${s.routes === 1 ? '' : 's'}` }))); return }
+      }
+    } catch { /* fall back to the app list */ }
     const { data } = await supabase.from('bus_stops')
       .select('stop_name,city').ilike('stop_name', `%${q}%`).limit(6)
     if (data) {

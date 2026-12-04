@@ -94,3 +94,53 @@ export function currentStopOnShape(shape: GShape, lat: number, lon: number): num
   shape.s.forEach((s, i) => { if (nearestVertex(shape.p, s[1], s[2]).i <= bus) cur = i })
   return cur + 1
 }
+
+// ── Stop names from the reclaim.city feed (used by the Home search and stop-to-stop search) ──
+const squash = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '')
+
+export interface FeedStop { name: string; routes: number }
+let stopCache: { f: ShapeFile; list: FeedStop[] } | null = null
+
+function feedStops(f: ShapeFile): FeedStop[] {
+  if (stopCache && stopCache.f === f) return stopCache.list
+  const m = new Map<string, { name: string; routes: Set<string> }>()
+  for (const sh of Object.values(f.shapes)) {
+    for (const x of sh.s) {
+      const key = squash(x[0])
+      const e = m.get(key) || { name: x[0], routes: new Set<string>() }
+      e.routes.add(sh.r)
+      m.set(key, e)
+    }
+  }
+  const list = [...m.values()].map(e => ({ name: e.name, routes: e.routes.size }))
+  stopCache = { f, list }
+  return list
+}
+
+/** Stop-name suggestions from the feed: names starting with the text first, then containing it; busier stops first. */
+export function suggestStops(f: ShapeFile, q: string, limit = 6): FeedStop[] {
+  const sq = squash(q)
+  if (sq.length < 2) return []
+  const starts: FeedStop[] = [], has: FeedStop[] = []
+  for (const s of feedStops(f)) {
+    const k = squash(s.name)
+    if (k.startsWith(sq)) starts.push(s)
+    else if (k.includes(sq)) has.push(s)
+  }
+  const byBusy = (a: FeedStop, b: FeedStop) => b.routes - a.routes
+  return [...starts.sort(byBusy), ...has.sort(byBusy)].slice(0, limit)
+}
+
+/** Feed routes that serve `from` and then `to` (direction-aware, by stop name). */
+export function routesBetween(f: ShapeFile, from: string, to: string): string[] {
+  const a = squash(from), b = squash(to)
+  if (!a || !b) return []
+  const out = new Set<string>()
+  for (const sh of Object.values(f.shapes)) {
+    const names = sh.s.map(x => squash(x[0]))
+    const i = names.findIndex(n => n.includes(a))
+    if (i < 0) continue
+    if (names.findIndex((n, j) => j > i && n.includes(b)) >= 0) out.add(sh.r)
+  }
+  return [...out]
+}

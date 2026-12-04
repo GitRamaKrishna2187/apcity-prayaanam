@@ -4,7 +4,7 @@ import { useLang } from '../i18n/LanguageContext'
 import { supabase } from '../lib/supabase'
 import StatusBar from './StatusBar'
 import { getRtConfig, isRouteDisabled, fetchLiveBuses, fetchAllLive, getGtfsToApp, gtfsLabel, getMappedRoutes, RT_ATTRIBUTION_URL } from '../lib/tracking'
-import { loadShapes, routeInfo } from '../lib/shapes'
+import { loadShapes, routeInfo, routesBetween } from '../lib/shapes'
 
 interface BusRow {
   id: string
@@ -183,6 +183,7 @@ export default function Buses() {
     setLoading(true)
     try {
       let matchedRoutes: RouteGroup[] = []
+      let feedRids: Set<string> | null = null   // feed routes serving from -> to (stop-name search)
       const cfg = await getRtConfig()
       setRtOn(cfg.enabled)
       if (cfg.enabled) setMapped(await getMappedRoutes())
@@ -195,6 +196,20 @@ export default function Buses() {
           .ilike('route_no', `%${routeParam}%`)
           .limit(20)
         matchedRoutes = (rd || []).map(r => ({ ...r, buses: [] }))
+
+      } else if (fromParam && toParam && cfg.enabled) {
+        // ── Stop-to-stop search on the reclaim.city feed's own stop names (direction-aware) ──
+        const [sf, toApp] = await Promise.all([loadShapes(), getGtfsToApp()])
+        const rids = sf ? routesBetween(sf, fromParam, toParam) : []
+        feedRids = new Set(rids)
+        const appNos = [...new Set(rids.map(r => toApp[r]).filter(Boolean))]
+        if (appNos.length > 0) {
+          const { data: rd } = await supabase
+            .from('routes')
+            .select('route_no,route_name,from_stop,to_stop,bus_type,ac,depot,capacity,fleet_size,distance_km,duration_mins')
+            .in('route_no', appNos)
+          matchedRoutes = (rd || []).map(r => ({ ...r, buses: [] }))
+        }
 
       } else if (fromParam && toParam) {
         // ── Stop-to-stop search — accurate direction-aware matching ───────────
@@ -242,7 +257,7 @@ export default function Buses() {
 
       // Routes switched off in app_config (e.g. 2047) are hidden everywhere
       matchedRoutes = matchedRoutes.filter(r => !isRouteDisabled(cfg, r.route_no))
-      if (matchedRoutes.length === 0) { setGroups([]); setLoading(false); return }
+      if (matchedRoutes.length === 0 && !(feedRids && feedRids.size > 0)) { setGroups([]); setLoading(false); return }
 
       // ── Fetch buses ─────────────────────────────────────────────────────────
       const routeNos = matchedRoutes.map(r => r.route_no)
@@ -301,7 +316,7 @@ export default function Buses() {
             g.stopText = [...(appStops[g.route_no] || []), ...ids.flatMap(i => [...(stopsOfRoute[i] || [])])].join('|')
           }
 
-          if (!routeParam && !(fromParam && toParam)) {
+          if (!routeParam) {
             const byRoute: Record<string, typeof all> = {}
             for (const b of all) {
               if (!b.route_id || toApp[b.route_id] || !vz.has(b.route_id)) continue
@@ -310,6 +325,7 @@ export default function Buses() {
             // every Vizag route without an app match: with its live buses, or empty (shown only when searching)
             for (const rid of vz) {
               if (toApp[rid]) continue
+              if (feedRids && !feedRids.has(rid)) continue   // stop search: only routes that serve from -> to
               const info = routeInfo(sf, rid) || gtfsLabel(rid)
               const list = (byRoute[rid] || []).sort((a, b) => new Date(b.feed_ts).getTime() - new Date(a.feed_ts).getTime())
               grouped.push({
