@@ -391,6 +391,14 @@ export default function Buses() {
         </div>
       )}
 
+      {rtOn && (
+        <div style={{ padding: '10px 14px 0' }}>
+          <button onClick={() => nav('/map')} style={{ width: '100%', padding: '11px 14px', borderRadius: 10, border: 'none', background: 'var(--blue)', color: 'white', fontSize: 13, fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, boxShadow: 'var(--shadow)' }}>
+            🗺️ {t('mapTitle')}
+          </button>
+        </div>
+      )}
+
       <div style={{ padding: '10px 14px 0' }}>
         <select value={typeFilter} onChange={e => setTypeFilter(e.target.value)} style={{ width: '100%', padding: '10px 14px', border: '1.5px solid #E2E8F0', borderRadius: 10, fontSize: 13, fontWeight: 500, color: 'var(--text)', background: 'white', cursor: 'pointer', appearance: 'auto', boxShadow: 'var(--shadow)' }}>
           <option value="all">🚌 All Bus Types</option>
@@ -480,7 +488,7 @@ export default function Buses() {
                   <div style={{ height: 2, background: 'linear-gradient(to right, var(--blue), var(--teal))', borderRadius: 2, position: 'relative', margin: '4px 0' }}>
                     <span style={{ position: 'absolute', top: -9, left: '42%', fontSize: 14 }}>🚌</span>
                   </div>
-                  <div style={{ fontSize: 11, color: 'var(--mute)' }}>{primaryBus && !hasSchedule(primaryBus) ? 'Live GPS Tracking' : `${minsToHHMM(group.duration_mins)} · ${group.distance_km}km`}</div>
+                  <div style={{ fontSize: 11, color: 'var(--mute)' }}>{`${minsToHHMM(group.duration_mins)} · ${group.distance_km}km`}</div>
                 </div>
                 <div style={{ textAlign: 'center' }}>
                   <div style={{ fontFamily: 'Rajdhani,sans-serif', fontSize: 22, fontWeight: 700, color: 'var(--text)' }}>{primaryBus && !hasSchedule(primaryBus) ? '🛰️' : (primaryBus?.arrival_time || '--:--')}</div>
@@ -496,20 +504,14 @@ export default function Buses() {
 
               <div style={{ padding: '8px 14px 10px', background: 'var(--gray)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                 <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: 10, color: 'var(--mute)', marginBottom: 3, textTransform: 'uppercase' as const, letterSpacing: 0.3, display: 'flex', alignItems: 'center', gap: 6 }}>
-                    {t('liveTracking')}
-                    {primaryBus && isStaleGPS(primaryBus) && (
-                      <span style={{ fontSize: 9, fontWeight: 700, padding: '1px 6px', borderRadius: 20, background: '#FFF3E0', color: '#9A6700' }}>⚠ {t('lastSeen')}</span>
-                    )}
-                  </div>
-                  <div style={{ fontSize: 11, fontWeight: 600, color: primaryBus && isStaleGPS(primaryBus) ? '#9A6700' : 'var(--mute)' }}>
+                  <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text)' }}>
                     {primaryBus && !hasSchedule(primaryBus)
-                      ? (isStaleGPS(primaryBus) ? `${t('lastUpdated')} ${staleLabel(primaryBus)}` : `🛰️ ${t('updatingLive')}`)
+                      ? `${t('lastUpdated')} ${staleLabel(primaryBus)}`
                       : rtOn ? (mapped.has(group.route_no) ? t('noLiveBusNow') : t('trackingNotAvailable')) : '—'}
                   </div>
                   <div style={{ fontSize: 10, color: 'var(--mute)', marginTop: 2 }}>{t('occupancyHold')}</div>
                 </div>
-                {primaryBus && (
+                {primaryBus && hasSchedule(primaryBus) && (
                   <div style={{ textAlign: 'center', marginLeft: 10 }}>
                     <div style={{ fontSize: 10, color: 'var(--mute)' }}>{primaryBus.status === 'running' ? 'Status' : 'Departs in'}</div>
                     <div style={{ fontSize: 13, fontWeight: 700, color: primaryBus.status === 'running' ? '#1A7A4A' : 'var(--blue)' }}>{departsIn(primaryBus)}</div>
@@ -534,7 +536,7 @@ export default function Buses() {
                     <div key={bus.id} style={{ padding: '7px 14px', background: (() => { if (!hasSchedule(bus)) return idx%2===0?'white':'var(--gray)'; const n=nowISTMins(),a=timeToMins(bus.arrival_time); return n>a&&bus.status!=='breakdown'&&bus.status!=='delayed' ? '#F8F8F8' : idx%2===0?'white':'var(--gray)' })(), display: 'flex', alignItems: 'center', gap: 8, borderTop: '1px solid #F0F4FA', opacity: (() => { if (!hasSchedule(bus)) return 1; const n=nowISTMins(),a=timeToMins(bus.arrival_time); return n>a&&bus.status!=='breakdown'&&bus.status!=='delayed' ? 0.45 : 1 })() }}>
                       <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text)', minWidth: 100 }}>{bus.registration}</div>
                       <div style={{ fontSize: 11, color: bStale ? '#9A6700' : 'var(--mute)', fontWeight: bStale ? 600 : 400, flex: 1 }}>
-                        {hasSchedule(bus) ? `🕐 ${bus.departure_time}` : bStale ? `⚠ Stale · ${staleLabel(bus)}` : '🛰️ Live GPS'}
+                        {hasSchedule(bus) ? `🕐 ${bus.departure_time}` : `${t('lastUpdated')} ${staleLabel(bus)}`}
                       </div>
                       <div style={{ fontSize: 10, fontWeight: 700, padding: '2px 7px', borderRadius: 20, background: STATUS_BG[bus.status] || '#F3F4F6', color: STATUS_COLORS[bus.status] || 'var(--mute)', textTransform: 'uppercase' as const, display: 'flex', alignItems: 'center', gap: 3 }}>
                         {bus.status === 'running' && <span className="live-dot" style={{ width: 5, height: 5 }} />}

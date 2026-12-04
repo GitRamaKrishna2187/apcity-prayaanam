@@ -13,6 +13,8 @@ export type TrackState = 'live' | 'last_seen' | 'offline'
 export interface RtConfig {
   enabled: boolean
   disabledRoutes: string[]
+  staleAfterS: number
+  offlineAfterS: number
 }
 
 export interface LiveBusRow {
@@ -39,7 +41,7 @@ interface StopCoord {
 }
 
 // Route 2047 stays disabled even if the config row cannot be read.
-const FALLBACK: RtConfig = { enabled: false, disabledRoutes: ['2047'] }
+const FALLBACK: RtConfig = { enabled: false, disabledRoutes: ['2047'], staleAfterS: 120, offlineAfterS: 600 }
 let cache: { at: number; cfg: RtConfig } | null = null
 
 export async function getRtConfig(): Promise<RtConfig> {
@@ -50,11 +52,13 @@ export async function getRtConfig(): Promise<RtConfig> {
       .select('key,value')
       .in('key', ['rt_feed', 'disabled_routes'])
     if (error || !data) throw error
-    const rt = data.find(r => r.key === 'rt_feed')?.value as { enabled?: boolean } | undefined
+    const rt = data.find(r => r.key === 'rt_feed')?.value as { enabled?: boolean; stale_after_s?: number; offline_after_s?: number } | undefined
     const dis = data.find(r => r.key === 'disabled_routes')?.value
     const cfg: RtConfig = {
       enabled: rt?.enabled === true,
       disabledRoutes: Array.isArray(dis) ? (dis as string[]).map(String) : FALLBACK.disabledRoutes,
+      staleAfterS: rt?.stale_after_s ?? 120,
+      offlineAfterS: rt?.offline_after_s ?? 600,
     }
     cache = { at: Date.now(), cfg }
     return cfg
@@ -136,4 +140,65 @@ export function nearestStopIndex(lat: number, lon: number, stops: StopCoord[]): 
     if (d < bestD) { bestD = d; best = s.stop_index }
   }
   return best
+}
+
+// ── Helpers shared by the map screens ──────────────────────────────────────────
+
+// "just now" / "5 min ago" / "1h 5m ago"
+export function ageLabel(ts?: string | null): string {
+  if (!ts) return ''
+  const m = Math.max(0, Math.floor((Date.now() - new Date(ts).getTime()) / 60000))
+  if (m < 1) return 'just now'
+  if (m < 60) return `${m} min ago`
+  return `${Math.floor(m / 60)}h ${m % 60}m ago`
+}
+
+// Feed route_id is a slug like "kg01-kailasagiri-railway-station-vsp" → code + readable name
+export function gtfsLabel(routeId: string | null | undefined): { code: string; name: string } {
+  if (!routeId) return { code: '', name: '' }
+  const parts = routeId.split('-')
+  const cap = (w: string) => (w.length <= 3 && /^[a-z]+$/.test(w) && ['vsp', 'rtc', 'hb', 'ohpo'].includes(w) ? w.toUpperCase() : w.charAt(0).toUpperCase() + w.slice(1))
+  return { code: parts[0].toUpperCase(), name: parts.slice(1).map(cap).join(' ') }
+}
+
+export interface AnyLiveBus {
+  id: string
+  registration: string
+  lat: number
+  lon: number
+  speed_kmph: number | null
+  feed_ts: string
+  route_id: string | null
+  depot: string | null
+  track_state: TrackState
+}
+
+// Every Vizag-depot bus currently in the feed (offline ones dropped), regardless of route mapping.
+export async function fetchAllLive(cfg: RtConfig): Promise<AnyLiveBus[]> {
+  const { data, error } = await supabase
+    .from('rt_vehicle_latest')
+    .select('registration,lat,lon,speed_kmph,feed_ts,route_id,depot')
+  if (error) throw error
+  const now = Date.now()
+  const out: AnyLiveBus[] = []
+  for (const r of data || []) {
+    const age = (now - new Date(r.feed_ts).getTime()) / 1000
+    if (age >= cfg.offlineAfterS) continue
+    out.push({
+      id: r.registration, registration: r.registration, lat: r.lat, lon: r.lon,
+      speed_kmph: r.speed_kmph, feed_ts: r.feed_ts, route_id: r.route_id, depot: r.depot,
+      track_state: age < cfg.staleAfterS ? 'live' : 'last_seen',
+    })
+  }
+  return out
+}
+
+// gtfs route_id → app route_no (from route_xwalk)
+export async function getGtfsToApp(): Promise<Record<string, string>> {
+  try {
+    const { data } = await supabase.from('route_xwalk').select('app_route_no,gtfs_route_id')
+    const m: Record<string, string> = {}
+    for (const r of data || []) m[r.gtfs_route_id] = r.app_route_no
+    return m
+  } catch { return {} }
 }
