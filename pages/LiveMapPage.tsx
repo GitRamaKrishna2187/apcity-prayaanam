@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useLang } from '../i18n/LanguageContext'
 import StatusBar from './StatusBar'
 import LiveMap from './LiveMap'
-import { loadShapes, pickShape, snapToShape, routeInfo } from '../lib/shapes'
+import { loadShapes, pickShape, snapToShape, routeInfo, currentStopOnShape } from '../lib/shapes'
 import {
   getRtConfig, fetchAllLive, getGtfsToApp, ageLabel, gtfsLabel, RT_ATTRIBUTION_URL,
   type AnyLiveBus, type RtConfig,
@@ -21,6 +21,7 @@ export default function LiveMapPage() {
   const [toApp, setToApp] = useState<Record<string, string>>({})
   const [sel, setSel] = useState<string | undefined>()
   const [loading, setLoading] = useState(true)
+  const [sheetOpen, setSheetOpen] = useState(true)
   const [shapeFile, setShapeFile] = useState<Awaited<ReturnType<typeof loadShapes>>>(null)
 
   const load = useCallback(async () => {
@@ -50,7 +51,10 @@ export default function LiveMapPage() {
   const appRoute = selBus?.route_id ? toApp[selBus.route_id] : undefined
 
   // route line + stops of the tapped bus (real GTFS geometry)
-  const shape = selBus && shapeFile ? pickShape(shapeFile, selBus.trip_id, selBus.route_id ? [selBus.route_id] : [], selBus.lat, selBus.lon) : null
+  const shape = !shapeFile ? null
+    : selBus ? pickShape(shapeFile, selBus.trip_id, selBus.route_id ? [selBus.route_id] : [], selBus.lat, selBus.lon)
+    : routeId ? pickShape(shapeFile, null, [routeId]) : null
+  const curIdx = selBus && shape ? currentStopOnShape(shape, selBus.lat, selBus.lon) : 0
   const shapeStops = shape ? shape.s.map((x, i) => ({ stop_name: x[0], stop_index: i + 1, latitude: x[1], longitude: x[2] })) : []
 
   // show each bus on its road line when it is close to it (GTFS lines are coarse, GPS is noisy)
@@ -85,7 +89,7 @@ export default function LiveMapPage() {
           </div>
         )}
 
-        {selBus && (
+        {selBus && !routeId && (
           <div style={{ position: 'absolute', left: 10, right: 10, bottom: 78, zIndex: 600, background: 'white', borderRadius: 16, padding: '12px 14px', boxShadow: '0 6px 24px rgba(13,43,94,0.25)' }}>
             <button onClick={() => setSel(undefined)} aria-label="Close" style={{ position: 'absolute', top: 8, right: 10, background: 'none', border: 'none', fontSize: 16, color: 'var(--mute)', cursor: 'pointer' }}>✕</button>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, paddingRight: 24 }}>
@@ -110,19 +114,90 @@ export default function LiveMapPage() {
           </div>
         )}
 
-        <div style={{ position: 'absolute', left: 8, bottom: 70, zIndex: 400, fontSize: 9, color: 'var(--mute)', background: 'rgba(255,255,255,0.85)', padding: '1px 6px', borderRadius: 8 }}>
+        {!routeId && <div style={{ position: 'absolute', left: 8, bottom: 70, zIndex: 400, fontSize: 9, color: 'var(--mute)', background: 'rgba(255,255,255,0.85)', padding: '1px 6px', borderRadius: 8 }}>
           <a href={RT_ATTRIBUTION_URL} target="_blank" rel="noreferrer" style={{ color: 'var(--mute)' }}>{t('liveSource')}</a>
-        </div>
+        </div>}
       </div>
 
-      <div className="bottom-nav">
+      {routeId && (
+        <div style={{
+          position: 'relative', zIndex: 600, background: 'white', borderRadius: '18px 18px 0 0', marginTop: -14,
+          boxShadow: '0 -6px 24px rgba(13,43,94,0.18)', display: 'flex', flexDirection: 'column',
+          height: sheetOpen ? '46%' : 118, transition: 'height .35s cubic-bezier(.2,.8,.2,1)', flexShrink: 0,
+        }}>
+          <button onClick={() => setSheetOpen(o => !o)} aria-label="Toggle details"
+            style={{ background: 'none', border: 'none', padding: '8px 0 4px', cursor: 'pointer', flexShrink: 0 }}>
+            <div style={{ width: 38, height: 4, borderRadius: 2, background: '#D1DCF0', margin: '0 auto' }} />
+          </button>
+
+          {shown.length > 1 && (
+            <div style={{ display: 'flex', gap: 6, overflowX: 'auto', padding: '0 14px 8px', flexShrink: 0 }}>
+              {shown.map(b => (
+                <button key={b.id} onClick={() => setSel(b.id)} style={{
+                  padding: '5px 12px', borderRadius: 20, whiteSpace: 'nowrap', fontSize: 11, fontWeight: 600, cursor: 'pointer',
+                  border: `1.5px solid ${sel === b.id ? 'var(--blue)' : '#E2E8F0'}`,
+                  background: sel === b.id ? 'var(--blue)' : 'white',
+                  color: sel === b.id ? 'white' : 'var(--text)', transition: 'all .2s ease',
+                }}>{b.registration}</button>
+              ))}
+            </div>
+          )}
+
+          <div style={{ padding: '0 16px 8px', flexShrink: 0 }}>
+            {selBus ? (
+              <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
+                <span style={{ fontFamily: 'Rajdhani,sans-serif', fontSize: 20, fontWeight: 700, color: 'var(--text)' }}>{selBus.registration}</span>
+                <span style={{ fontSize: 12, color: 'var(--mute)' }}>Last updated {ageLabel(selBus.feed_ts)}</span>
+              </div>
+            ) : (
+              <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--mute)' }}>{t('noLiveBusNow')}</div>
+            )}
+          </div>
+
+          <div style={{ flex: 1, overflowY: 'auto', padding: '0 16px 12px', borderTop: '1px solid #F0F4FA' }}>
+            <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--mute)', textTransform: 'uppercase' as const, letterSpacing: 0.5, margin: '10px 0 8px' }}>{t('stopsLabel')}</div>
+            <div style={{ position: 'relative', paddingLeft: 26 }}>
+              {(shape?.s || []).map((stop, idx, arr) => {
+                const n = idx + 1
+                const isLast = idx === arr.length - 1
+                const passed = !!selBus && n < curIdx
+                const here = !!selBus && n === curIdx
+                return (
+                  <div key={idx} style={{ position: 'relative', paddingBottom: isLast ? 0 : 16 }}>
+                    {!isLast && <div style={{ position: 'absolute', left: -17, top: 14, bottom: -2, width: 2, background: passed ? '#1A7A4A' : '#E2E8F0' }} />}
+                    <div style={{
+                      position: 'absolute', left: -24, top: 2, width: here ? 16 : 12, height: here ? 16 : 12,
+                      marginLeft: here ? -2 : 0, borderRadius: '50%', boxSizing: 'border-box',
+                      background: here ? 'var(--blue)' : passed ? '#1A7A4A' : 'white',
+                      border: `2.5px solid ${here ? 'var(--blue)' : passed ? '#1A7A4A' : '#D1DCF0'}`,
+                      boxShadow: here ? '0 0 0 4px rgba(27,58,107,0.18)' : 'none',
+                    }} />
+                    <div style={{ fontSize: here ? 14 : 13, fontWeight: here ? 700 : 500, color: here ? 'var(--blue)' : passed ? '#1A7A4A' : 'var(--text)', lineHeight: '18px' }}>{stop[0]}</div>
+                  </div>
+                )
+              })}
+            </div>
+            {selBus && appRoute && (
+              <button onClick={() => nav(`/bus?route=${encodeURIComponent(appRoute)}`)}
+                style={{ marginTop: 14, background: 'var(--blue)', color: 'white', border: 'none', borderRadius: 8, padding: '6px 14px', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>
+                {t('viewRoute')} {appRoute} →
+              </button>
+            )}
+            <div style={{ fontSize: 10, color: 'var(--mute)', marginTop: 14 }}>
+              <a href={RT_ATTRIBUTION_URL} target="_blank" rel="noreferrer" style={{ color: 'var(--mute)' }}>{t('liveSource')}</a>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {!routeId && <div className="bottom-nav">
         {[['🏠', t('home'), '/'], ['🚌', t('buses'), '/buses'], ['🎟️', 'Ticket', '/tickets'], ['🪪', t('epass'), '/epass'], ['⏰', t('timetable'), '/timetable'], ['👤', t('profile'), '/profile']].map(([icon, label, path], i) => (
           <button key={i} className="nav-item" onClick={() => nav(path)}>
             <div className="nav-icon">{icon}</div>
             <div className="nav-label">{label}</div>
           </button>
         ))}
-      </div>
+      </div>}
     </div>
   )
 }
