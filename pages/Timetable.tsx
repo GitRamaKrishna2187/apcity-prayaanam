@@ -109,9 +109,9 @@ export default function Timetable() {
             <span className="live-dot" /> {totalLive} live
           </div>
         </div>
-        <input type="text" placeholder="Search route number, name or stop..." value={search}
+        <input type="text" className="search-input" placeholder="Search route number, name or stop..." value={search}
           onChange={e => { setSearch(e.target.value); setSelId(''); setDirIdx(0) }}
-          style={{ width: '100%', padding: '10px 14px', borderRadius: 10, border: 'none', fontSize: 13, color: 'var(--text)', outline: 'none', boxSizing: 'border-box' as const }} />
+          style={{ width: '100%', padding: '11px 14px', outline: 'none', boxSizing: 'border-box' as const }} />
       </div>
 
       <div className="scrollable" style={{ maxHeight: 'calc(100dvh - 150px)' }}>

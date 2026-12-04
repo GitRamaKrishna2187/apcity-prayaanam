@@ -422,33 +422,31 @@ export default function Buses() {
 
       {/* ROUTE SEARCH BAR — always visible in Live Buses mode */}
       <div style={{ background: 'var(--blue)', padding: '0 14px 14px' }}>
-        <div style={{ position: 'relative' }}>
+        <form onSubmit={e => { e.preventDefault(); (document.activeElement as HTMLElement | null)?.blur(); document.querySelector('.scrollable')?.scrollTo({ top: 0, behavior: 'smooth' }) }}
+          style={{ position: 'relative', display: 'flex', alignItems: 'center', background: 'white', borderRadius: 12, padding: '4px 5px 4px 0', boxShadow: '0 2px 10px rgba(0,0,0,0.15)' }}>
           <input
             type="text"
+            enterKeyHint="search"
             value={routeSearch}
             onChange={e => setRouteSearch(e.target.value.toUpperCase())}
             placeholder={rtOn ? "Search route number or stop name" : "Search route number  e.g. 900R, 400, 38J..."}
+            className="search-input"
             style={{
-              width: '100%', padding: '10px 40px 10px 14px',
-              borderRadius: 10, border: 'none', fontSize: 13,
-              color: 'var(--text)', outline: 'none',
-              fontFamily: 'Rajdhani,sans-serif', fontWeight: 600,
-              letterSpacing: 0.5, boxSizing: 'border-box' as const,
+              flex: 1, minWidth: 0, padding: '9px 8px 9px 14px', margin: 0,
+              border: 'none', background: 'transparent', boxShadow: 'none', outline: 'none',
+              fontSize: 15, fontFamily: 'Rajdhani,sans-serif', fontWeight: 700, letterSpacing: 0.5,
             }}
           />
-          {routeSearch ? (
-            <button onClick={() => setRouteSearch('')} style={{
-              position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)',
-              background: 'none', border: 'none', cursor: 'pointer',
-              fontSize: 16, color: 'var(--mute)', padding: 4,
+          {routeSearch && (
+            <button type="button" onClick={() => setRouteSearch('')} aria-label="Clear" style={{
+              background: '#EEF3FC', border: 'none', cursor: 'pointer', width: 26, height: 26, borderRadius: '50%',
+              fontSize: 13, color: 'var(--mute)', marginRight: 6, flexShrink: 0,
             }}>✕</button>
-          ) : (
-            <span style={{
-              position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)',
-              fontSize: 16, pointerEvents: 'none',
-            }}>🔍</span>
           )}
-        </div>
+          <button type="submit" className="search-go" aria-label="Search">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><circle cx="10.5" cy="10.5" r="6.5" /><line x1="15.5" y1="15.5" x2="21" y2="21" /></svg>
+          </button>
+        </form>
         {routeSearch && (
           <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.6)', marginTop: 6, paddingLeft: 2 }}>
             {filtered.length > 0
@@ -495,11 +493,7 @@ export default function Buses() {
         </select>
       </div>
 
-      <div style={{ display: 'flex', gap: 8, padding: '10px 14px', overflowX: 'auto' }}>
-        {[{ id:'all', label: t('allBuses') }, { id:'express', label:'⚡ Express' }].map(f => (
-          <button key={f.id} onClick={() => setQuickFilter(f.id)} style={{ padding: '6px 14px', borderRadius: 20, whiteSpace: 'nowrap', border: `1.5px solid ${quickFilter===f.id?'var(--blue)':'#D1DCF0'}`, background: quickFilter===f.id?'var(--blue)':'white', color: quickFilter===f.id?'white':'var(--mute)', fontSize: 12, fontWeight: 500, cursor: 'pointer' }}>{f.label}</button>
-        ))}
-      </div>
+      <div style={{ height: 10 }} />
 
       <div className="scrollable">
         {loading && <div style={{ textAlign: 'center', padding: 40, color: 'var(--mute)', fontSize: 14 }}>Loading buses...</div>}

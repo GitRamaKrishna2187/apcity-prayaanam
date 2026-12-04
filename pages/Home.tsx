@@ -161,7 +161,7 @@ export default function Home() {
               <div style={{ position: 'relative', marginBottom: 8 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <div style={{ width: 32, height: 32, borderRadius: '50%', background: '#E8F5E9', border: '2px solid #1A7A4A', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 700, color: '#1A7A4A', flexShrink: 0 }}>A</div>
-                  <input ref={fromRef} className="form-input" value={from}
+                  <input ref={fromRef} className="form-input search-input" value={from}
                     onChange={e => setFrom(e.target.value)}
                     onFocus={() => setFromFocus(true)}
                     onBlur={() => setTimeout(() => setFromFocus(false), 150)}
@@ -193,7 +193,7 @@ export default function Home() {
               <div style={{ position: 'relative' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <div style={{ width: 32, height: 32, borderRadius: '50%', background: '#FDECEA', border: '2px solid #C0392B', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 700, color: '#C0392B', flexShrink: 0 }}>B</div>
-                  <input ref={toRef} className="form-input" value={to}
+                  <input ref={toRef} className="form-input search-input" value={to}
                     onChange={e => setTo(e.target.value)}
                     onFocus={() => setToFocus(true)}
                     onBlur={() => setTimeout(() => setToFocus(false), 150)}
@@ -215,7 +215,7 @@ export default function Home() {
           ) : (
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
               <div style={{ width: 32, height: 32, borderRadius: 8, background: 'var(--light)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 16, fontWeight: 700, color: 'var(--blue)', flexShrink: 0 }}>#</div>
-              <input className="form-input" value={routeNo}
+              <input className="form-input search-input" value={routeNo}
                 onChange={e => setRouteNo(e.target.value.toUpperCase())}
                 placeholder="Route number (e.g. 9012, 9021)"
                 style={{ flex: 1, fontFamily: 'Rajdhani,sans-serif', fontSize: 18, fontWeight: 600, letterSpacing: 1 }}
@@ -224,7 +224,7 @@ export default function Home() {
           )}
 
           <button className="btn-primary" onClick={search} style={{ marginTop: 10 }}>
-            🔍 {t('searchBuses')}
+            <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 28, height: 28, borderRadius: '50%', background: 'rgba(255,255,255,0.2)', fontSize: 17, marginRight: 8, verticalAlign: 'middle' }}>🔍</span>{t('searchBuses')}
           </button>
         </div>
       </div>
@@ -271,7 +271,7 @@ export default function Home() {
         {/* Quick actions */}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 8, padding: 14 }}>
           {[
-            { icon: '🚌', label: t('liveBuses'), path: '/buses' },
+            { icon: '🚌', label: lang === 'te' ? 'లైవ్ బస్సులు' : lang === 'hi' ? 'लाइव बसें' : 'Live Buses', path: '/buses' },
             { icon: '📋', label: t('myTickets'), path: '/tickets' },
             { icon: '⏰', label: t('timetable'), path: '/timetable' },
             { icon: '👤', label: 'Profile',      path: '/profile' },

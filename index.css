@@ -200,6 +200,17 @@
 }
 .form-input:focus { border-color: var(--blue); }
 .form-input::placeholder { color: var(--mute); }
+.search-input {
+  background: #EEF3FC; border: 1.5px solid #C5D3EC; border-radius: 10px;
+  font-size: 15px; font-weight: 600; color: #0D2B5E;
+}
+.search-input::placeholder { color: #5A6C8C; font-weight: 500; }
+.search-input:focus { background: #fff; border-color: var(--blue); box-shadow: 0 0 0 3px rgba(27,58,107,0.12); }
+.search-go {
+  width: 34px; height: 34px; border-radius: 50%; border: none; cursor: pointer; flex-shrink: 0;
+  background: linear-gradient(135deg,#1B3A6B,#2A5BB0); display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 2px 8px rgba(27,58,107,0.35);
+}
 
 select.form-input { cursor: pointer; appearance: auto; }
 
