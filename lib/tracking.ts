@@ -5,7 +5,7 @@ import { supabase } from './supabase'
 // An unofficial, community-built source. Ingest runs server-side (Supabase Edge Function `rt-ingest`);
 // the app only READS rt_* tables / the v_route_live view with the public anon key.
 
-export const RT_ATTRIBUTION = 'Live positions: reclaim.city (ODbL) · unofficial data'
+export const RT_ATTRIBUTION = 'Routes: Vizag Bus Map · Live: reclaim.city (ODbL) · unofficial data'
 export const RT_ATTRIBUTION_URL = 'https://github.com/reclaimchennai/apsrtc'
 
 export type TrackState = 'live' | 'last_seen' | 'offline'
@@ -218,7 +218,7 @@ export async function getGtfsIdsForApp(routeNo: string): Promise<string[]> {
 }
 
 // Visakhapatnam city area (incl. Gajuwaka, Pendurthi, Bheemili, Simhachalam, Anakapalli edge) for the live map
-export const CITY_BOUNDS = { south: 17.55, north: 17.98, west: 82.95, east: 83.55 }
+export const CITY_BOUNDS = { south: 17.53, north: 18.01, west: 82.91, east: 83.53 }   // Vizag Bus Map area
 export function inCity(lat: number, lon: number): boolean {
   return lat >= CITY_BOUNDS.south && lat <= CITY_BOUNDS.north && lon >= CITY_BOUNDS.west && lon <= CITY_BOUNDS.east
 }

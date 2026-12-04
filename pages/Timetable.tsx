@@ -7,9 +7,9 @@ import StatusBar from './StatusBar'
 // Timetable from the reclaim.city APSRTC GTFS (ODbL 1.0, © reclaim.city contributors):
 // scheduled trips of the Visakhapatnam routes. Bundled as /rt-timetable.json (first-stop departure,
 // last-stop arrival, per direction). All services run daily in this feed.
-interface Dir { f: string; t: string; x: [number, number, string][] }
+interface Dir { f: string; t: string; x: [number, number, string, number][] }   // [dep, arr, trip id, service-type index]
 interface FRoute { c: string; n: string; y: string; s: string; d: Dir[] }
-interface TT { routes: Record<string, FRoute> }
+interface TT { types: string[]; ac: number[]; routes: Record<string, FRoute> }
 
 function nowISTMins(): number {
   const ist = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }))
@@ -104,7 +104,7 @@ export default function Timetable() {
           <button onClick={() => nav('/')} style={{ width: 30, height: 30, borderRadius: '50%', background: 'rgba(255,255,255,0.15)', border: 'none', color: 'white', fontSize: 16, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>←</button>
           <div style={{ flex: 1 }}>
             <div style={{ fontFamily: 'Rajdhani,sans-serif', fontSize: 20, fontWeight: 700, color: 'white' }}>⏰ {t('timetable')}</div>
-            <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.6)' }}>{data ? `${Object.keys(data.routes).length} routes` : 'Loading'} · reclaim.city schedule</div>
+            <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.6)' }}>{data ? `${Object.keys(data.routes).length} routes` : 'Loading'} · Vizag Bus Map schedule</div>
           </div>
           <div style={{ background: 'rgba(255,255,255,0.14)', borderRadius: 20, padding: '4px 10px', fontSize: 11, fontWeight: 600, color: 'white', display: 'flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
             ● {totalLive} live
@@ -234,7 +234,7 @@ export default function Timetable() {
             </div>
 
             <div style={{ padding: '0 14px', display: 'flex', flexDirection: 'column', gap: 6 }}>
-              {trips.map(([dep, arr, tid], idx) => {
+              {trips.map(([dep, arr, tid, ty], idx) => {
                 const lb       = liveByTrip[tid]
                 const inProg   = dep <= now && now <= arr
                 const running  = !!lb && isFresh(lb)
@@ -265,7 +265,7 @@ export default function Timetable() {
                         <div style={{ fontSize: 10, color: 'var(--mute)' }}>→ {fmt(arr)}</div>
                       </div>
                       <div style={{ flex: 1 }}>
-                        <div style={{ fontSize: 11, color: 'var(--mute)' }}>Daily</div>
+                        <div style={{ fontSize: 11, color: 'var(--mute)' }}>Daily{ty >= 0 && data ? ` · ${data.types[ty]}` : ''}{ty >= 0 && data?.ac[ty] ? ' · ❄ AC' : ''}</div>
                         {lb && <div style={{ fontSize: 11, fontWeight: 600, color: running ? 'var(--blue)' : 'var(--mute)' }}>{lb.registration}</div>}
                         {!lb && inProg && <div style={{ fontSize: 11, color: 'var(--mute)' }}>Scheduled now · no live data</div>}
                         {isN && <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--blue)' }}>Next bus</div>}
@@ -293,7 +293,7 @@ export default function Timetable() {
                 🚌 View live buses on {sel.c}
               </button>
               <div style={{ fontSize: 10, color: 'var(--mute)', textAlign: 'center', marginTop: 6 }}>
-                Schedule: reclaim.city (ODbL) · unofficial data
+                Routes, stops & bus types: Vizag Bus Map · times: reclaim.city (ODbL) · unofficial data
               </div>
             </div>
             <div style={{ height: 20 }} />

@@ -9,13 +9,30 @@ export interface GShape {
   p: [number, number][]           // polyline [lat, lon]
   s: [string, number, number][]   // stops [name, lat, lon] in order
 }
-export interface ShapeFile { vz: string[]; routes: Record<string, [string, string, string]>; shapes: Record<string, GShape>; trips: Record<string, string> }
+export interface ShapeFile { vz: string[]; routes: Record<string, [string, string, string]>; shapes: Record<string, GShape>; trips: Record<string, string>; types?: string[]; ac?: number[] }
+// compact on-disk form: shapes share polylines ("lines") and stop records ("stops"); expanded once after loading
+interface RawShapeFile extends Omit<ShapeFile, 'shapes'> {
+  lines?: Record<string, [number, number][]>
+  stops?: Record<string, [string, number, number]>
+  shapes: Record<string, { r: string; h: string; p: string | [number, number][]; s: (string | [string, number, number])[] }>
+}
+function expand(raw: RawShapeFile): ShapeFile {
+  const shapes: Record<string, GShape> = {}
+  for (const [id, sh] of Object.entries(raw.shapes)) {
+    shapes[id] = {
+      r: sh.r, h: sh.h,
+      p: typeof sh.p === 'string' ? (raw.lines?.[sh.p] || []) : sh.p,
+      s: sh.s.map(x => (typeof x === 'string' ? (raw.stops?.[x] || [x, 0, 0]) : x)) as [string, number, number][],
+    }
+  }
+  return { vz: raw.vz, routes: raw.routes, shapes, trips: raw.trips, types: raw.types, ac: raw.ac }
+}
 
 let cache: Promise<ShapeFile | null> | null = null
 export function loadShapes(): Promise<ShapeFile | null> {
   if (!cache) {
     cache = fetch('/rt-shapes.json')
-      .then(r => (r.ok ? (r.json() as Promise<ShapeFile>) : null))
+      .then(r => (r.ok ? r.json().then((j: RawShapeFile) => expand(j)) : null))
       .catch(() => null)
   }
   return cache
