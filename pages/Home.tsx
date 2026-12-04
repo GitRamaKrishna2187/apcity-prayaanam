@@ -88,6 +88,11 @@ export default function Home() {
   }
 
   function search() {
+    if (mode === 'route') {
+      if (!routeNo.trim()) return
+      nav(`/buses?route=${encodeURIComponent(routeNo.trim().toUpperCase())}`)
+      return
+    }
     if (!from.trim() || !to.trim()) return
     saveRecent(from.trim(), to.trim())
     nav(`/buses?from=${encodeURIComponent(from.trim())}&to=${encodeURIComponent(to.trim())}`)
@@ -128,11 +133,30 @@ export default function Home() {
           </div>
         </div>
 
+        {/* Hint */}
+        <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.85)', margin: '0 2px 8px', display: 'flex', alignItems: 'center', gap: 6 }}>
+          <span>⏰</span><span>Press the Timetable icon to know the route number and upcoming buses</span>
+        </div>
+
         {/* SEARCH CARD */}
         <div style={{ background: 'white', borderRadius: 12, padding: 14, position: 'relative', boxShadow: '0 8px 32px rgba(13,43,94,0.15)' }}>
 
+          {/* Mode toggle */}
+          <div style={{ display: 'flex', background: '#F4F6FA', borderRadius: 8, padding: 3, marginBottom: 12 }}>
+            {(['stops', 'route'] as const).map(m => (
+              <button key={m} onClick={() => setMode(m)} style={{
+                flex: 1, padding: '7px 0', borderRadius: 6, border: 'none', cursor: 'pointer',
+                fontSize: 13, fontWeight: 600, transition: 'all 0.2s',
+                background: mode === m ? 'white' : 'transparent',
+                color: mode === m ? 'var(--blue)' : 'var(--mute)',
+                boxShadow: mode === m ? '0 1px 4px rgba(0,0,0,0.12)' : 'none',
+              }}>
+                {m === 'stops' ? t('byStops') : t('byRoute')}
+              </button>
+            ))}
+          </div>
 
-          {/* Search by stops only */}
+          {mode === 'stops' ? (
           <>
               {/* FROM */}
               <div style={{ position: 'relative', marginBottom: 8 }}>
@@ -189,6 +213,16 @@ export default function Home() {
                 )}
               </div>
             </>
+          ) : (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+              <div style={{ width: 32, height: 32, borderRadius: 8, background: 'var(--light)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 16, fontWeight: 700, color: 'var(--blue)', flexShrink: 0 }}>#</div>
+              <input className="form-input" value={routeNo}
+                onChange={e => setRouteNo(e.target.value.toUpperCase())}
+                placeholder={t('routeNo')}
+                style={{ flex: 1, fontFamily: 'Rajdhani,sans-serif', fontSize: 18, fontWeight: 600, letterSpacing: 1 }}
+                onKeyDown={e => e.key === 'Enter' && search()} />
+            </div>
+          )}
 
           <button className="btn-primary" onClick={search} style={{ marginTop: 10 }}>
             🔍 {t('searchBuses')}

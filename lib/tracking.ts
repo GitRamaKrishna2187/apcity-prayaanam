@@ -177,7 +177,7 @@ export interface AnyLiveBus {
 }
 
 // Every Vizag-depot bus currently in the feed (offline ones dropped), regardless of route mapping.
-export async function fetchAllLive(cfg: RtConfig): Promise<AnyLiveBus[]> {
+export async function fetchAllLive(cfg: RtConfig, maxAgeS?: number): Promise<AnyLiveBus[]> {
   const { data, error } = await supabase
     .from('rt_vehicle_latest')
     .select('registration,lat,lon,speed_kmph,feed_ts,route_id,trip_id,depot')
@@ -186,7 +186,7 @@ export async function fetchAllLive(cfg: RtConfig): Promise<AnyLiveBus[]> {
   const out: AnyLiveBus[] = []
   for (const r of data || []) {
     const age = (now - new Date(r.feed_ts).getTime()) / 1000
-    if (age >= cfg.offlineAfterS) continue
+    if (age >= (maxAgeS ?? cfg.offlineAfterS)) continue
     out.push({
       id: r.registration, registration: r.registration, lat: r.lat, lon: r.lon,
       speed_kmph: r.speed_kmph, feed_ts: r.feed_ts, route_id: r.route_id, trip_id: r.trip_id, depot: r.depot,

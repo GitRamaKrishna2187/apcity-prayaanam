@@ -16,6 +16,7 @@ export default function LiveMapPage() {
   const nav = useNavigate()
   const [params] = useSearchParams()
   const routeId = params.get('route') || ''   // gtfs route_id: focus one feed route
+  const busParam = params.get('bus') || ''    // registration to open first
   const [cfg, setCfg] = useState<RtConfig | null>(null)
   const [buses, setBuses] = useState<AnyLiveBus[]>([])
   const [toApp, setToApp] = useState<Record<string, string>>({})
@@ -29,9 +30,10 @@ export default function LiveMapPage() {
       const c = await getRtConfig()
       setCfg(c)
       if (!c.enabled) return
-      setBuses(await fetchAllLive(c))
+      // a focused route also lists buses that reported up to 2 h ago (labelled with their age)
+      setBuses(await fetchAllLive(c, routeId ? 7200 : undefined))
     } catch (e) { console.error(e) } finally { setLoading(false) }
-  }, [])
+  }, [routeId])
 
   useEffect(() => { load(); getGtfsToApp().then(setToApp); loadShapes().then(setShapeFile) }, [load])
   useEffect(() => { const iv = setInterval(load, 15000); return () => clearInterval(iv) }, [load])
@@ -41,10 +43,12 @@ export default function LiveMapPage() {
   // in route mode, open the most recently updated bus straight away
   useEffect(() => {
     if (routeId && !sel && shown.length > 0) {
+      const wanted = busParam ? shown.find(b => b.registration === busParam) : undefined
+      if (wanted) { setSel(wanted.id); return }
       const newest = [...shown].sort((a, b) => new Date(b.feed_ts).getTime() - new Date(a.feed_ts).getTime())[0]
       setSel(newest.id)
     }
-  }, [routeId, shown, sel])
+  }, [routeId, shown, sel, busParam])
 
   const selBus = shown.find(b => b.id === sel)
   const info = selBus ? (selBus.route_id ? (routeInfo(shapeFile, selBus.route_id) || gtfsLabel(selBus.route_id)) : { code: '', name: 'Trip not assigned' }) : null

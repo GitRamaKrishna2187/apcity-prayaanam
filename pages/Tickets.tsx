@@ -6,6 +6,8 @@ import {
   loadTicketCreds, saveTicketCred,
 } from '../lib/credential'
 import type { TicketCred } from '../lib/credential'
+import { getRtConfig } from '../lib/tracking'
+import { loadShapes, suggestStops, routesBetween, routeInfo } from '../lib/shapes'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // e-Ticket — single-journey ticketing, aimed at the Green Metro AC / airport
@@ -63,6 +65,14 @@ function StopField({ label, labelTe, value, onChange, dotColor, dotLetter }: {
     if (value.trim().length < 2) { setSuggestions([]); return }
     let alive = true
     const t = setTimeout(async () => {
+      // reclaim.city feed stop names first (real stops); fall back to the app's own list
+      try {
+        const cfg = await getRtConfig()
+        if (cfg.enabled) {
+          const f = await loadShapes()
+          if (f) { if (alive) setSuggestions(suggestStops(f, value.trim(), 6).map(x => x.name)); return }
+        }
+      } catch { /* fall back */ }
       const { data } = await supabase
         .from('bus_stops')
         .select('stop_name')
@@ -314,6 +324,7 @@ export default function Tickets() {
 
   const [quotes, setQuotes] = useState<Quote[]>([])
   const [chosen, setChosen] = useState<Quote | null>(null)
+  const [feedRoutes, setFeedRoutes] = useState<{ id: string; code: string; name: string; type: string }[] | null>(null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
 
@@ -338,6 +349,23 @@ export default function Tickets() {
     }
     setBusy(true)
     try {
+      // Feed on: list the reclaim.city routes that run from boarding to destination stop (no fare yet)
+      try {
+        const cfg = await getRtConfig()
+        const sf = cfg.enabled ? await loadShapes() : null
+        if (sf) {
+          const rids = routesBetween(sf, from.trim(), to.trim())
+          const list = rids.map(id => ({ id, ...(routeInfo(sf, id) || { code: id, name: id, type: '' }) }))
+            .sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true }))
+          if (!list.length) {
+            setFeedRoutes(null); setQuotes([])
+            setErr('No direct service found between those stops. Try a nearby landmark, or check the Timetable.')
+          } else { setFeedRoutes(list); setQuotes([]); setStep('routes') }
+          setBusy(false)
+          return
+        }
+      } catch { /* fall back to the app's own routes */ }
+      setFeedRoutes(null)
       const [f, t] = await Promise.all([
         supabase.from('bus_stops').select('route_no,stop_index').ilike('stop_name', `%${from.trim()}%`),
         supabase.from('bus_stops').select('route_no,stop_index').ilike('stop_name', `%${to.trim()}%`),
@@ -647,7 +675,27 @@ export default function Tickets() {
 
           <ErrBox />
 
-          {quotes.map(q => {
+          {feedRoutes && (
+            <div style={{ padding: '0 14px 8px', fontSize: 12, fontWeight: 600, color: 'var(--mute)', textTransform: 'uppercase', letterSpacing: 0.4 }}>
+              {feedRoutes.length} service{feedRoutes.length === 1 ? '' : 's'} from {from} to {to}
+            </div>
+          )}
+          {feedRoutes && feedRoutes.map(r => (
+            <div key={r.id} style={{ margin: '0 14px 10px', background: 'white', borderRadius: 12, boxShadow: 'var(--shadow)', overflow: 'hidden' }}>
+              <div style={{ padding: '12px 14px', display: 'flex', alignItems: 'center', gap: 10 }}>
+                <div style={{ background: '#EBF2FF', color: '#1B3A6B', fontFamily: 'Rajdhani,sans-serif', fontSize: 17, fontWeight: 700, padding: '5px 12px', borderRadius: 8, minWidth: 62, textAlign: 'center' }}>{r.code}</div>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)' }}>{r.type || 'APSRTC service'}</div>
+                  <div style={{ fontSize: 11, color: 'var(--mute)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.name}</div>
+                </div>
+              </div>
+              <button disabled style={{ width: '100%', padding: 11, background: '#E5E7EB', color: '#6B7280', border: 'none', fontFamily: 'Rajdhani,sans-serif', fontSize: 15, fontWeight: 700, letterSpacing: 0.5, cursor: 'not-allowed' }}>
+                🚧 COMING SOON
+              </button>
+            </div>
+          ))}
+
+          {!feedRoutes && quotes.map(q => {
             const st = TYPE_STYLE[q.bus_type] || TYPE_STYLE.city_ordinary
             return (
               <div key={q.route_no} style={{
@@ -695,13 +743,12 @@ export default function Tickets() {
                     ⚠ {q.ineligible_reason}. Full fare applies · పూర్తి ఛార్జీ వర్తిస్తుంది.
                   </div>
                 )}
-                <button onClick={() => startPayment(q)} disabled={busy} style={{
-                  width: '100%', padding: 11, background: 'var(--blue)', color: 'white',
+                <button disabled style={{
+                  width: '100%', padding: 11, background: '#E5E7EB', color: '#6B7280',
                   border: 'none', fontFamily: 'Rajdhani,sans-serif', fontSize: 15,
-                  fontWeight: 700, letterSpacing: 0.5, cursor: 'pointer',
+                  fontWeight: 700, letterSpacing: 0.5, cursor: 'not-allowed',
                 }}>
-                  {busy ? 'Please wait…'
-                    : q.total_fare === 0 ? 'GET FREE TICKET →' : 'BOOK THIS SERVICE →'}
+                  🚧 COMING SOON
                 </button>
               </div>
             )
@@ -783,7 +830,7 @@ export default function Tickets() {
           <ErrBox />
 
           <button className="btn-primary" onClick={searchRoutes} disabled={busy}>
-            {busy ? 'Checking fares…' : '🔍 FIND SERVICES & FARE'}
+            {busy ? 'Searching…' : '🔍 FIND SERVICES'}
           </button>
         </div>
 

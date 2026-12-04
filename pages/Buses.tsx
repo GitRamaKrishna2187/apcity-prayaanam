@@ -257,7 +257,7 @@ export default function Buses() {
 
       // Routes switched off in app_config (e.g. 2047) are hidden everywhere
       matchedRoutes = matchedRoutes.filter(r => !isRouteDisabled(cfg, r.route_no))
-      if (matchedRoutes.length === 0 && !(feedRids && feedRids.size > 0)) { setGroups([]); setLoading(false); return }
+      if (matchedRoutes.length === 0 && !(feedRids && feedRids.size > 0) && !(cfg.enabled && routeParam)) { setGroups([]); setLoading(false); return }
 
       // ── Fetch buses ─────────────────────────────────────────────────────────
       const routeNos = matchedRoutes.map(r => r.route_no)
@@ -316,7 +316,7 @@ export default function Buses() {
             g.stopText = [...(appStops[g.route_no] || []), ...ids.flatMap(i => [...(stopsOfRoute[i] || [])])].join('|')
           }
 
-          if (!routeParam) {
+          {
             const byRoute: Record<string, typeof all> = {}
             for (const b of all) {
               if (!b.route_id || toApp[b.route_id] || !vz.has(b.route_id)) continue
@@ -327,6 +327,7 @@ export default function Buses() {
               if (toApp[rid]) continue
               if (feedRids && !feedRids.has(rid)) continue   // stop search: only routes that serve from -> to
               const info = routeInfo(sf, rid) || gtfsLabel(rid)
+              if (routeParam && !info.code.toUpperCase().includes(routeParam.toUpperCase())) continue   // route-number search
               const list = (byRoute[rid] || []).sort((a, b) => new Date(b.feed_ts).getTime() - new Date(a.feed_ts).getTime())
               grouped.push({
                 route_no: info.code, route_name: info.name, from_stop: info.name, to_stop: '',
