@@ -64,6 +64,20 @@ export async function getRtConfig(): Promise<RtConfig> {
   }
 }
 
+// App routes that have at least one GTFS mapping in route_xwalk (live tracking is possible for them).
+let mappedCache: { at: number; set: Set<string> } | null = null
+export async function getMappedRoutes(): Promise<Set<string>> {
+  if (mappedCache && Date.now() - mappedCache.at < 300_000) return mappedCache.set
+  try {
+    const { data, error } = await supabase.from('route_xwalk').select('app_route_no')
+    if (error || !data) throw error
+    mappedCache = { at: Date.now(), set: new Set(data.map(r => r.app_route_no as string)) }
+    return mappedCache.set
+  } catch {
+    return mappedCache?.set ?? new Set<string>()
+  }
+}
+
 export function isRouteDisabled(cfg: RtConfig, routeNo: string): boolean {
   return cfg.disabledRoutes.includes(routeNo)
 }
