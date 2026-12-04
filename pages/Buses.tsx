@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useLang } from '../i18n/LanguageContext'
 import { supabase } from '../lib/supabase'
 import StatusBar from './StatusBar'
-import { getRtConfig, isRouteDisabled, fetchLiveBuses, RT_ATTRIBUTION_URL } from '../lib/tracking'
+import { getRtConfig, isRouteDisabled, fetchLiveBuses, getMappedRoutes, RT_ATTRIBUTION_URL } from '../lib/tracking'
 
 interface BusRow {
   id: string
@@ -173,6 +173,7 @@ export default function Buses() {
   const [routeSearch, setRouteSearch] = useState(routeParam || '')
   const [expanded, setExpanded]       = useState<Record<string, boolean>>({})
   const [rtOn, setRtOn]               = useState(false)
+  const [mapped, setMapped]           = useState<Set<string>>(new Set())
 
   const fetchData = useCallback(async () => {
     setLoading(true)
@@ -180,6 +181,7 @@ export default function Buses() {
       let matchedRoutes: RouteGroup[] = []
       const cfg = await getRtConfig()
       setRtOn(cfg.enabled)
+      if (cfg.enabled) setMapped(await getMappedRoutes())
 
       if (routeParam) {
         // ── Route number search ───────────────────────────────────────────────
@@ -230,7 +232,7 @@ export default function Buses() {
         const { data: rd } = await supabase
           .from('routes')
           .select('route_no,route_name,from_stop,to_stop,bus_type,ac,depot,capacity,fleet_size,distance_km,duration_mins')
-          .limit(30)
+          .limit(120)
         matchedRoutes = (rd || []).map(r => ({ ...r, buses: [] }))
       }
 
@@ -266,7 +268,8 @@ export default function Buses() {
           ? relevant
           : allBuses.filter(b => timeToMins(b.departure_time) > nowISTMins()).slice(0, 2)
         return { ...r, buses: display }
-      }).filter(g => g.buses.length > 0)
+      // Feed ON: keep every matched route, even with no live bus, so search and the list never hide a route.
+      }).filter(g => cfg.enabled || g.buses.length > 0)
 
       setGroups(grouped)
       setLastSync(0)
@@ -292,7 +295,9 @@ export default function Buses() {
     return () => clearInterval(tick)
   }, [])
 
+  const browsingAll = !routeParam && !(fromParam && toParam) && !routeSearch.trim()
   const filtered = groups.filter(g => {
+    if (rtOn && browsingAll && g.buses.length === 0) return false
     if (typeFilter !== 'all' && g.bus_type !== typeFilter) return false
     if (quickFilter === 'express') return g.bus_type === 'metro_express' || g.bus_type === 'metro_luxury'
     // Route number search bar filter
@@ -498,7 +503,9 @@ export default function Buses() {
                     )}
                   </div>
                   <div style={{ fontSize: 11, fontWeight: 600, color: primaryBus && isStaleGPS(primaryBus) ? '#9A6700' : 'var(--mute)' }}>
-                    {primaryBus && !hasSchedule(primaryBus) ? (isStaleGPS(primaryBus) ? `${t('lastUpdated')} ${staleLabel(primaryBus)}` : `🛰️ ${t('updatingLive')}`) : '—'}
+                    {primaryBus && !hasSchedule(primaryBus)
+                      ? (isStaleGPS(primaryBus) ? `${t('lastUpdated')} ${staleLabel(primaryBus)}` : `🛰️ ${t('updatingLive')}`)
+                      : rtOn ? (mapped.has(group.route_no) ? t('noLiveBusNow') : t('trackingNotAvailable')) : '—'}
                   </div>
                   <div style={{ fontSize: 10, color: 'var(--mute)', marginTop: 2 }}>{t('occupancyHold')}</div>
                 </div>
@@ -514,7 +521,7 @@ export default function Buses() {
                 </button>
               </div>
 
-              <div style={{ borderTop: '1px solid #F0F4FA' }}>
+              {group.buses.length > 0 && <div style={{ borderTop: '1px solid #F0F4FA' }}>
                 <button onClick={e => { e.stopPropagation(); setExpanded(prev => ({ ...prev, [group.route_no]: !prev[group.route_no] })) }}
                   style={{ width: '100%', padding: '8px 14px', background: 'none', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 11, color: 'var(--mute)', fontWeight: 600 }}>
                   <span>🚌 FLEET · {group.buses.length} {group.buses.length === 1 ? 'BUS' : 'BUSES'}</span>
@@ -543,7 +550,7 @@ export default function Buses() {
                     + {group.buses.length - 3} more buses
                   </button>
                 )}
-              </div>
+              </div>}
             </div>
           )
         })}
