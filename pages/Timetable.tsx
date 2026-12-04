@@ -54,7 +54,7 @@ export default function Timetable() {
       try {
         const cfg = await getRtConfig()
         if (!cfg.enabled) return
-        const all = await fetchAllLive(cfg, 7200)
+        const all = await fetchAllLive(cfg, cfg.staleAfterS)   // live buses only
         if (alive) setAllLive(all)
       } catch { /* keep previous */ }
     }
@@ -62,7 +62,7 @@ export default function Timetable() {
     const iv = setInterval(load, 20000)
     return () => { alive = false; clearInterval(iv) }
   }, [])
-  const live = useMemo(() => allLive.filter(b => b.route_id === selId).sort((a, b) => b.feed_ts.localeCompare(a.feed_ts)), [allLive, selId])
+  const live = useMemo(() => allLive.filter(b => b.route_id === selId && isFresh(b)).sort((a, b) => b.feed_ts.localeCompare(a.feed_ts)), [allLive, selId])
   const liveCount = useMemo(() => {
     const m: Record<string, number> = {}
     for (const b of allLive) if (b.route_id && isFresh(b)) m[b.route_id] = (m[b.route_id] || 0) + 1
@@ -189,7 +189,7 @@ export default function Timetable() {
               {live.length > 0 && (
                 <div style={{ marginBottom: 10 }}>
                   <div style={{ fontSize: 10, fontWeight: 700, color: live.some(isFresh) ? 'var(--blue)' : 'var(--mute)', textTransform: 'uppercase' as const, letterSpacing: 0.5, marginBottom: 6 }}>
-                    {live.some(isFresh) ? '● Live now' : 'Buses on this route'} · tap a bus to see where it is
+                    ● Live now · tap a bus to see where it is
                   </div>
                   <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 2 }}>
                     {live.map(b => {
@@ -207,7 +207,7 @@ export default function Timetable() {
                 </div>
               )}
               {live.length === 0 && allLive.length > 0 && (
-                <div style={{ fontSize: 11, color: 'var(--mute)', marginBottom: 10 }}>No bus has reported on this route recently.</div>
+                <div style={{ fontSize: 11, color: 'var(--mute)', marginBottom: 10 }}>No live bus on this route right now.</div>
               )}
 
               {next && (

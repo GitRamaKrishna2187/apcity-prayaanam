@@ -296,7 +296,7 @@ export default function Buses() {
       if (cfg.enabled) {
         try {
           const [all, toApp, sf, bs] = await Promise.all([
-            fetchAllLive(cfg), getGtfsToApp(), loadShapes(),
+            fetchAllLive(cfg, cfg.staleAfterS), getGtfsToApp(), loadShapes(),
             supabase.from('bus_stops').select('route_no,stop_name').limit(4000),
           ])
           const vz = new Set(sf?.vz || [])

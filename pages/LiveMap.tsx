@@ -116,7 +116,7 @@ export default function LiveMap({ fitKey, stops = [], path, buses, selectedId, o
     const live = buses.filter(b => b.lat != null && b.lon != null)
     for (const b of live) {
       seen.add(b.id)
-      const color = b.track_state === 'last_seen' ? '#7A8BA6' : '#1B3A6B'
+      const color = '#1B3A6B'
       const selected = b.id === selectedId
       const pos: L.LatLngTuple = [b.lat as number, b.lon as number]
       let e = markers.current.get(b.id)

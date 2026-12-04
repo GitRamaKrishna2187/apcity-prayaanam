@@ -31,7 +31,7 @@ export default function LiveMapPage() {
       setCfg(c)
       if (!c.enabled) return
       // a focused route also lists buses that reported up to 2 h ago (labelled with their age)
-      setBuses(await fetchAllLive(c, routeId ? 7200 : undefined))
+      setBuses(await fetchAllLive(c, c.staleAfterS))   // live buses only (reported within 15 min)
     } catch (e) { console.error(e) } finally { setLoading(false) }
   }, [routeId])
 
@@ -77,7 +77,7 @@ export default function LiveMapPage() {
         <div style={{ flex: 1, fontFamily: 'Rajdhani,sans-serif', fontSize: 18, fontWeight: 700, color: 'white' }}>🗺️ {titleInfo ? `${titleInfo.code} ${titleInfo.name}` : t('mapTitle')}</div>
         {cfg?.enabled && (
           <div style={{ background: 'rgba(255,255,255,0.14)', borderRadius: 20, padding: '4px 10px', fontSize: 11, fontWeight: 600, color: 'white', display: 'flex', alignItems: 'center', gap: 5 }}>
-            ● {shown.filter(b => b.track_state === 'live').length} {t('liveCount')}
+            ● {shown.length} {t('liveCount')}
           </div>
         )}
       </div>
@@ -115,13 +115,6 @@ export default function LiveMapPage() {
                 </button>
               )}
             </div>
-          </div>
-        )}
-
-        {cfg?.enabled && shown.length > 0 && (
-          <div style={{ position: 'absolute', left: 8, top: 8, zIndex: 500, background: 'rgba(255,255,255,0.95)', borderRadius: 10, padding: '5px 9px', boxShadow: '0 1px 6px rgba(0,0,0,0.18)', fontSize: 10.5, fontWeight: 600, color: 'var(--text)', display: 'flex', flexDirection: 'column', gap: 3 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}><span style={{ width: 10, height: 10, borderRadius: '50%', background: '#1B3A6B', display: 'inline-block' }} />Live · reported within 15 min</div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}><span style={{ width: 10, height: 10, borderRadius: '50%', background: '#7A8BA6', display: 'inline-block' }} />Seen earlier · may be out of date</div>
           </div>
         )}
 
