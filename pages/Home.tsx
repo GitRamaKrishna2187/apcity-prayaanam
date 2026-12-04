@@ -133,13 +133,12 @@ export default function Home() {
           </div>
         </div>
 
-        {/* Hint */}
-        <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.85)', margin: '0 2px 8px', display: 'flex', alignItems: 'center', gap: 6 }}>
-          <span>⏰</span><span>Press the Timetable icon to know the route number and upcoming buses</span>
-        </div>
-
         {/* SEARCH CARD */}
         <div style={{ background: 'white', borderRadius: 12, padding: 14, position: 'relative', boxShadow: '0 8px 32px rgba(13,43,94,0.15)' }}>
+
+          <div style={{ fontSize: 11, color: '#1B3A6B', background: '#EEF4FF', borderRadius: 8, padding: '6px 10px', marginBottom: 10, display: 'flex', alignItems: 'center', gap: 6, lineHeight: 1.35 }}>
+            <span>⏰</span><span>Press the Timetable icon to know the route number and upcoming buses</span>
+          </div>
 
           {/* Mode toggle */}
           <div style={{ display: 'flex', background: '#F4F6FA', borderRadius: 8, padding: 3, marginBottom: 12 }}>
@@ -218,7 +217,7 @@ export default function Home() {
               <div style={{ width: 32, height: 32, borderRadius: 8, background: 'var(--light)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 16, fontWeight: 700, color: 'var(--blue)', flexShrink: 0 }}>#</div>
               <input className="form-input" value={routeNo}
                 onChange={e => setRouteNo(e.target.value.toUpperCase())}
-                placeholder={t('routeNo')}
+                placeholder="Route number (e.g. 9012, 9021)"
                 style={{ flex: 1, fontFamily: 'Rajdhani,sans-serif', fontSize: 18, fontWeight: 600, letterSpacing: 1 }}
                 onKeyDown={e => e.key === 'Enter' && search()} />
             </div>
@@ -236,32 +235,35 @@ export default function Home() {
         {/* Primary choice — ticket or pass. A single journey and a monthly pass
             are different products for different passengers, so they get equal
             weight here rather than one being buried in the quick-action row. */}
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, padding: '14px 14px 4px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, padding: '10px 14px 2px' }}>
           {[
             {
               path: '/tickets', icon: '🎟️',
               title: 'e-Ticket', te: 'ఈ-టికెట్',
               sub: 'Single journey · pay by UPI',
-              bg: 'linear-gradient(135deg,#0B7A75 0%,#0F918B 100%)',
+              bg: 'linear-gradient(135deg,#F2B100 0%,#FFCC33 100%)', fg: '#3A2A00',
             },
             {
               path: '/epass', icon: '🪪',
               title: 'e-Pass', te: 'ఈ-పాస్',
               sub: 'Monthly · student · senior',
-              bg: 'linear-gradient(135deg,#1B3A6B 0%,#12305C 100%)',
+              bg: 'linear-gradient(135deg,#1B3A6B 0%,#12305C 100%)', fg: 'white',
             },
           ].map(b => (
             <button key={b.path} onClick={() => nav(b.path)} style={{
-              background: b.bg, border: 'none', borderRadius: 14, padding: '16px 14px',
-              textAlign: 'left', cursor: 'pointer', color: 'white',
-              boxShadow: '0 6px 18px rgba(13,43,94,0.18)',
+              background: b.bg, border: 'none', borderRadius: 12, padding: '9px 12px',
+              textAlign: 'left', cursor: 'pointer', color: b.fg,
+              boxShadow: '0 4px 12px rgba(13,43,94,0.16)',
             }}>
-              <div style={{ fontSize: 26, marginBottom: 6 }}>{b.icon}</div>
-              <div style={{ fontFamily: 'Rajdhani,sans-serif', fontSize: 19, fontWeight: 700, letterSpacing: 0.4 }}>
-                {b.title}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <div style={{ fontSize: 20 }}>{b.icon}</div>
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontFamily: 'Rajdhani,sans-serif', fontSize: 16, fontWeight: 700, letterSpacing: 0.3, lineHeight: 1.1 }}>
+                    {b.title} <span style={{ fontSize: 9, opacity: 0.75, fontWeight: 500 }}>{b.te}</span>
+                  </div>
+                  <div style={{ fontSize: 9.5, opacity: 0.85, marginTop: 2, lineHeight: 1.3 }}>{b.sub}</div>
+                </div>
               </div>
-              <div style={{ fontSize: 10, opacity: 0.72, marginTop: -2 }}>{b.te}</div>
-              <div style={{ fontSize: 10.5, opacity: 0.85, marginTop: 6, lineHeight: 1.4 }}>{b.sub}</div>
             </button>
           ))}
         </div>

@@ -319,17 +319,17 @@ export default function Buses() {
           {
             const byRoute: Record<string, typeof all> = {}
             for (const b of all) {
-              if (!b.route_id || toApp[b.route_id] || !vz.has(b.route_id)) continue
+              if (!b.route_id || !vz.has(b.route_id)) continue
               ;(byRoute[b.route_id] ||= []).push(b)
             }
             // every Vizag route without an app match: with its live buses, or empty (shown only when searching)
+            const feedGroups: RouteGroup[] = []
             for (const rid of vz) {
-              if (toApp[rid]) continue
               if (feedRids && !feedRids.has(rid)) continue   // stop search: only routes that serve from -> to
               const info = routeInfo(sf, rid) || gtfsLabel(rid)
               if (routeParam && !info.code.toUpperCase().includes(routeParam.toUpperCase())) continue   // route-number search
               const list = (byRoute[rid] || []).sort((a, b) => new Date(b.feed_ts).getTime() - new Date(a.feed_ts).getTime())
-              grouped.push({
+              feedGroups.push({
                 route_no: info.code, route_name: info.name, from_stop: info.name, to_stop: '',
                 bus_type: 'city_ordinary', ac: false, depot: list[0]?.depot || '', capacity: 0, fleet_size: list.length,
                 distance_km: 0, duration_mins: 0, feed_id: rid, ftype: sf?.routes[rid]?.[2] || undefined,
@@ -341,9 +341,10 @@ export default function Buses() {
                 })),
               })
             }
+            // The list shows the reclaim.city route numbers only (old app numbers are not shown)
             const fresh = (g: RouteGroup) => g.buses[0]?.last_gps_update ? new Date(g.buses[0].last_gps_update as string).getTime() : 0
-            const feedPart = grouped.filter(g => g.feed_id).sort((a, b) => fresh(b) - fresh(a))
-            grouped.splice(0, grouped.length, ...grouped.filter(g => !g.feed_id), ...feedPart)
+            feedGroups.sort((a, b) => fresh(b) - fresh(a) || a.route_no.localeCompare(b.route_no, undefined, { numeric: true }))
+            grouped.splice(0, grouped.length, ...feedGroups)
           }
         } catch (e) { console.error(e) }
       }
@@ -513,7 +514,7 @@ export default function Buses() {
             </div>
             <div style={{ fontSize: 13, color: 'var(--mute)', marginBottom: 16 }}>
               {routeSearch
-                ? 'Try a different number — e.g. 900R, 400, 38J, 10K, 52S'
+                ? (rtOn ? 'Try a different number — e.g. 9012, 9021, 9047' : 'Try a different number — e.g. 900R, 400, 38J, 10K, 52S')
                 : fromParam && toParam
                 ? `No buses between ${fromParam} and ${toParam} right now`
                 : rtOn ? t('noLiveBuses') : 'All routes have completed trips for this period'}

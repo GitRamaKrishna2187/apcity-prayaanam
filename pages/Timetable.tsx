@@ -74,13 +74,16 @@ export default function Timetable() {
   }, [live])
   const openBus = (reg: string) => nav(`/map?route=${encodeURIComponent(selId)}&bus=${encodeURIComponent(reg)}`)
 
+  const totalLive = useMemo(() => Object.values(liveCount).reduce((a, b) => a + b, 0), [liveCount])
+  const liveRoutes = Object.keys(liveCount).length
   const list = useMemo(() => {
     if (!data) return []
     const q = search.trim().toLowerCase()
     return Object.entries(data.routes)
       .filter(([, r]) => !q || r.c.toLowerCase().includes(q) || r.n.toLowerCase().includes(q) || r.s.toLowerCase().includes(q))
-      .sort((a, b) => natural(a[1].c, b[1].c))
-  }, [data, search])
+      // routes with live buses first (most live buses on top), then the rest in route-number order
+      .sort((a, b) => (liveCount[b[0]] || 0) - (liveCount[a[0]] || 0) || natural(a[1].c, b[1].c))
+  }, [data, search, liveCount])
 
   const sel = data && selId ? data.routes[selId] : null
   const dir = sel ? sel.d[Math.min(dirIdx, sel.d.length - 1)] : null
@@ -100,7 +103,10 @@ export default function Timetable() {
           <button onClick={() => nav('/')} style={{ width: 30, height: 30, borderRadius: '50%', background: 'rgba(255,255,255,0.15)', border: 'none', color: 'white', fontSize: 16, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>←</button>
           <div style={{ flex: 1 }}>
             <div style={{ fontFamily: 'Rajdhani,sans-serif', fontSize: 20, fontWeight: 700, color: 'white' }}>⏰ {t('timetable')}</div>
-            <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.6)' }}>{data ? `${Object.keys(data.routes).length} routes` : 'Loading'} · Visakhapatnam · reclaim.city schedule</div>
+            <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.6)' }}>{data ? `${Object.keys(data.routes).length} routes` : 'Loading'} · reclaim.city schedule</div>
+          </div>
+          <div style={{ background: 'rgba(255,255,255,0.14)', borderRadius: 20, padding: '4px 10px', fontSize: 11, fontWeight: 600, color: 'white', display: 'flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
+            <span className="live-dot" /> {totalLive} live
           </div>
         </div>
         <input type="text" placeholder="Search route number, name or stop..." value={search}
@@ -126,9 +132,16 @@ export default function Timetable() {
                 <div style={{ padding: '12px 14px 6px', fontSize: 12, fontWeight: 600, color: 'var(--mute)', textTransform: 'uppercase' as const, letterSpacing: 0.4 }}>
                   {search ? `${list.length} routes found` : 'Tap a route to view schedule'}
                 </div>
+                <div style={{ margin: '0 14px 8px', fontSize: 12, fontWeight: 700, color: totalLive ? '#1A7A4A' : 'var(--mute)' }}>
+                  ● {totalLive} live bus{totalLive === 1 ? '' : 'es'} on {liveRoutes} route{liveRoutes === 1 ? '' : 's'} right now
+                </div>
                 <div style={{ padding: '0 14px', display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  {list.map(([id, r]) => (
-                    <button key={id} onClick={() => { setSelId(id); setDirIdx(0) }}
+                  {list.map(([id, r], i) => (
+                    <div key={id}>
+                    {i > 0 && !liveCount[id] && liveCount[list[i - 1][0]] > 0 && (
+                      <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--mute)', textTransform: 'uppercase' as const, letterSpacing: 0.4, margin: '8px 2px 8px' }}>No live buses</div>
+                    )}
+                    <button onClick={() => { setSelId(id); setDirIdx(0) }}
                       style={{ background: 'white', borderRadius: 12, padding: '12px 14px', boxShadow: 'var(--shadow)', border: '1.5px solid #EEF2F8', cursor: 'pointer', textAlign: 'left' as const, width: '100%', display: 'flex', alignItems: 'center', gap: 12 }}>
                       <div style={{ background: 'var(--blue)', color: 'white', fontFamily: 'Rajdhani,sans-serif', fontSize: 14, fontWeight: 700, padding: '3px 10px', borderRadius: 8, minWidth: 52, textAlign: 'center' as const, flexShrink: 0 }}>{r.c}</div>
                       <div style={{ flex: 1, minWidth: 0 }}>
@@ -137,6 +150,7 @@ export default function Timetable() {
                       </div>
                       <span style={{ fontSize: 16, color: 'var(--blue)' }}>›</span>
                     </button>
+                    </div>
                   ))}
                 </div>
                 <div style={{ height: 20 }} />
