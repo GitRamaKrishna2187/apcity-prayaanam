@@ -184,6 +184,7 @@ export function alongShape(pts: [number, number][], lat: number, lon: number): {
 }
 
 export interface TrailPoint { lat: number; lon: number; ts: number }
+const MAX_PING_GAP_MS = 20 * 60 * 1000   // do not interpolate across a silence longer than this
 /**
  * Estimated arrival time (ms since epoch) at each stop of `shape`, or null where it can't be told
  * (the bus had not been logged yet, or has not reached the stop). Only the current trip's pings are
@@ -197,9 +198,11 @@ export function stopArrivalTimes(shape: GShape, trail: TrailPoint[]): (number | 
     .filter(p => p.off <= 600)
   if (pts.length < 2) return out
   // walk back from the latest ping while the along-line distance does not jump forward (previous trip / other direction)
+  // and while consecutive pings are close in time: across a long silence the bus's progress is unknown, so no estimate
   let start = pts.length - 1
   for (let i = pts.length - 2; i >= 0; i--) {
     if (pts[i].along > pts[i + 1].along + 400) break
+    if (pts[i + 1].ts - pts[i].ts > MAX_PING_GAP_MS) break
     start = i
   }
   const chain = pts.slice(start)

@@ -216,7 +216,7 @@ export default function LiveMapPage() {
               </button>
             )}
             {selBus && arrivals.some(x => x != null) && (
-              <div style={{ fontSize: 10, color: 'var(--mute)', marginTop: 12 }}>Arrival times are estimated from the bus's GPS pings.</div>
+              <div style={{ fontSize: 10, color: 'var(--mute)', marginTop: 12 }}>Times are estimated between the bus's GPS pings; stops are left blank when the bus was silent for too long.</div>
             )}
             <div style={{ fontSize: 10, color: 'var(--mute)', marginTop: 14 }}>
               <a href={RT_ATTRIBUTION_URL} target="_blank" rel="noreferrer" style={{ color: 'var(--mute)' }}>{t('liveSource')}</a>
