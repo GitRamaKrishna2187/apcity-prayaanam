@@ -103,7 +103,7 @@ export default function LiveMapPage() {
       <StatusBar />
       <div style={{ background: 'var(--blue)', padding: '8px 14px 12px', display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
         <button onClick={() => nav(-1)} style={{ width: 32, height: 32, borderRadius: '50%', background: 'rgba(255,255,255,0.15)', border: 'none', color: 'white', fontSize: 16, cursor: 'pointer' }}>←</button>
-        <div style={{ flex: 1, fontFamily: 'Rajdhani,sans-serif', fontSize: 18, fontWeight: 700, color: 'white' }}>🗺️ {titleInfo ? `${titleInfo.code} ${titleInfo.name}` : onlyBuses ? `${t('mapTitle')} · ${lang === 'te' ? 'శోధన బస్సులు' : lang === 'hi' ? 'खोजी गई बसें' : 'searched buses'}` : `${t('mapTitle')}${city ? ' · ' + cityName(city, lang) : ''}`}</div>
+        <div style={{ flex: 1, fontFamily: 'Rajdhani,sans-serif', fontSize: 18, fontWeight: 700, color: 'white' }}>🗺️ {titleInfo ? `${(titleInfo as { num?: string }).num || titleInfo.code} ${titleInfo.name}` : onlyBuses ? `${t('mapTitle')} · ${lang === 'te' ? 'శోధన బస్సులు' : lang === 'hi' ? 'खोजी गई बसें' : 'searched buses'}` : `${t('mapTitle')}${city ? ' · ' + cityName(city, lang) : ''}`}</div>
         {cfg?.enabled && (
           <div style={{ background: 'rgba(255,255,255,0.14)', borderRadius: 20, padding: '4px 10px', fontSize: 11, fontWeight: 600, color: 'white', display: 'flex', alignItems: 'center', gap: 5 }}>
             ● {shown.length} {t('liveCount')}
@@ -127,7 +127,7 @@ export default function LiveMapPage() {
           <div style={{ position: 'absolute', left: 10, right: 10, bottom: 78, zIndex: 600, background: 'white', borderRadius: 16, padding: '12px 14px', boxShadow: '0 6px 24px rgba(13,43,94,0.25)' }}>
             <button onClick={() => setSel(undefined)} aria-label="Close" style={{ position: 'absolute', top: 8, right: 10, background: 'none', border: 'none', fontSize: 16, color: 'var(--mute)', cursor: 'pointer' }}>✕</button>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, paddingRight: 24 }}>
-              {info?.code && <div style={{ background: 'var(--blue)', color: 'white', fontFamily: 'Rajdhani,sans-serif', fontSize: 13, fontWeight: 700, padding: '2px 8px', borderRadius: 6 }}>{info.code}</div>}
+              {info?.code && <div style={{ background: 'var(--blue)', color: 'white', fontFamily: 'Rajdhani,sans-serif', fontSize: 13, fontWeight: 700, padding: '2px 8px', borderRadius: 6 }}>{(info as { num?: string }).num || info.code}</div>}
               <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{info?.name}</div>
             </div>
             <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginTop: 6, flexWrap: 'wrap' }}>

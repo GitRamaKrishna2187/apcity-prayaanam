@@ -6,7 +6,7 @@ import StatusBar from './StatusBar'
 import { getRtConfig, isRouteDisabled, fetchLiveBuses, fetchAllLive, getGtfsToApp, gtfsLabel, getMappedRoutes, RT_ATTRIBUTION_URL } from '../lib/tracking'
 import { useRequireCity } from '../hooks/useRequireCity'
 import { cityName } from '../lib/cities'
-import { loadShapes, routeInfo, routesBetween, matchBetween, classifyBus, type StopMatch } from '../lib/shapes'
+import { loadShapes, routeInfo, routesBetween, matchBetween, classifyBus, loadTimetable, upcomingAtStop, type StopMatch, type Upcoming, type TTFile } from '../lib/shapes'
 
 interface BusRow {
   id: string
@@ -44,7 +44,10 @@ interface RouteGroup {
   feed_id?: string          // set for routes that exist only in the reclaim.city feed (no app route)
   ftype?: string            // bus type as given by the reclaim.city feed (City Ordinary, Metro Express, ...)
   stopText?: string         // lower-case stop names of the route, '|'-joined, for stop-name search
+  pub?: string              // public route number (e.g. 400) when the schedule data carries one; route_no is then the reclaim code
+  next?: Upcoming[]         // from→to search: the next scheduled trips passing the "from" stop
 }
+interface Sched { list: Upcoming[]; from: string; to: string; tt: TTFile }
 
 const BUS_TYPE_LABELS: Record<string, string> = {
   city_ordinary: 'City Ordinary',
@@ -66,6 +69,16 @@ function minsToHHMM(mins: number) {
 }
 
 // Current IST time in minutes since midnight
+function fmtClock(m: number): string {
+  const h = Math.floor(m / 60) % 24, mm = m % 60
+  return `${h % 12 || 12}:${String(mm).padStart(2, '0')} ${h >= 12 ? 'PM' : 'AM'}`
+}
+function waitText(w: number): string {
+  if (w <= 0) return 'now'
+  if (w < 60) return `in ${w} min`
+  return `in ${Math.floor(w / 60)}h ${w % 60}m`
+}
+
 function nowISTMins(): number {
   const ist = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }))
   return ist.getHours() * 60 + ist.getMinutes()
@@ -187,11 +200,13 @@ export default function Buses() {
   const [expanded, setExpanded]       = useState<Record<string, boolean>>({})
   const [rtOn, setRtOn]               = useState(false)
   const [mapped, setMapped]           = useState<Set<string>>(new Set())
+  const [sched, setSched]             = useState<Sched | null>(null)   // from→to search: upcoming scheduled buses
 
   const fetchData = useCallback(async () => {
     setLoading(true)
     try {
       let matchedRoutes: RouteGroup[] = []
+      let schedOut: Sched | null = null
       let feedRids: Set<string> | null = null   // feed routes serving from -> to (stop-name search)
       const cfg = await getRtConfig()
       setRtOn(cfg.enabled)
@@ -329,6 +344,18 @@ export default function Buses() {
             // from→to search: only buses running that way, each marked "yet to reach" or "already passed" the from stop
             const matchesByRoute: Record<string, StopMatch[]> = {}
             if (sf && fromParam && toParam) for (const m of matchBetween(sf, fromParam, toParam)) (matchesByRoute[m.shape.r] ||= []).push(m)
+            // scheduled buses passing "from" (timetable + each stop's offset along the route)
+            const nextByRoute: Record<string, Upcoming[]> = {}
+            const allMatches = Object.values(matchesByRoute).flat()
+            if (sf && fromParam && toParam && allMatches.length) {
+              const tt = await loadTimetable()
+              if (tt) {
+                const list = upcomingAtStop(sf, tt, allMatches, nowISTMins())
+                for (const u of list) { const a = (nextByRoute[u.rid] ||= []); if (a.length < 3) a.push(u) }
+                const m0 = allMatches[0]
+                schedOut = { list, tt, from: m0.shape.s[m0.fi][0], to: m0.shape.s[m0.ti][0] }
+              }
+            }
             const legOf: Record<string, { leg: 'ahead' | 'passed'; away: number }> = {}
             const byRoute: Record<string, typeof all> = {}
             for (const b of all) {
@@ -346,7 +373,8 @@ export default function Buses() {
             for (const rid of vz) {
               if (feedRids && !feedRids.has(rid)) continue   // stop search: only routes that serve from -> to
               const info = routeInfo(sf, rid) || gtfsLabel(rid)
-              if (routeParam && !info.code.toUpperCase().includes(routeParam.toUpperCase())) continue   // route-number search
+              const pubNo = 'num' in info ? (info as { num: string }).num : info.code
+              if (routeParam && !info.code.toUpperCase().includes(routeParam.toUpperCase()) && !pubNo.toUpperCase().includes(routeParam.toUpperCase())) continue   // route-number search (public number or reclaim code)
               const list = (byRoute[rid] || []).sort((a, b) => {
                 const la = legOf[a.registration], lb = legOf[b.registration]
                 if (la && lb) return (la.leg === lb.leg ? 0 : la.leg === 'ahead' ? -1 : 1) || (la.away - lb.away)
@@ -358,6 +386,7 @@ export default function Buses() {
                 tone: list.length === 0 ? 'none' : (fromParam && toParam) ? (nAhead > 0 ? 'green' : 'grey') : 'green',
                 nAhead, nPassed, near: list.find(b => legOf[b.registration]?.leg === 'ahead') ? legOf[list.find(b => legOf[b.registration]?.leg === 'ahead')!.registration].away : undefined,
                 route_no: info.code, route_name: info.name, from_stop: info.name, to_stop: '',
+                pub: pubNo !== info.code ? pubNo : undefined, next: nextByRoute[rid],
                 bus_type: 'city_ordinary', ac: false, depot: list[0]?.depot || '', capacity: 0, fleet_size: list.length,
                 distance_km: 0, duration_mins: 0, feed_id: rid, ftype: sf?.routes[rid]?.[2] || undefined,
                 stopText: [...(stopsOfRoute[rid] || [])].join('|'),
@@ -378,6 +407,7 @@ export default function Buses() {
         } catch (e) { console.error(e) }
       }
 
+      setSched(schedOut)
       setGroups(grouped)
       setLastSync(0)
     } catch (e) {
@@ -413,7 +443,7 @@ export default function Buses() {
     if (routeSearch.trim()) {
       const q = routeSearch.trim().toUpperCase()
       const ql = q.toLowerCase()
-      if (!(g.route_no.toUpperCase().includes(q) || (rtOn && (g.route_name.toLowerCase().includes(ql) || (g.stopText || '').includes(ql))))) return false
+      if (!(g.route_no.toUpperCase().includes(q) || (g.pub || '').toUpperCase().includes(q) || (rtOn && (g.route_name.toLowerCase().includes(ql) || (g.stopText || '').includes(ql))))) return false
     }
     return true
   })
@@ -528,6 +558,28 @@ export default function Buses() {
       <div className="scrollable">
         {loading && <div style={{ textAlign: 'center', padding: 40, color: 'var(--mute)', fontSize: 14 }}>Loading buses...</div>}
 
+        {/* from→to search with no live bus approaching "from": the timetable's next buses at that stop */}
+        {!loading && rtOn && fromParam && toParam && sched && sched.list.length > 0 && !groups.some(g => (g.nAhead || 0) > 0) && (
+          <div style={{ margin: '0 14px 12px', background: 'white', borderRadius: 12, padding: '12px 14px', boxShadow: 'var(--shadow)', border: '1.5px solid #DCE6F7' }}>
+            <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text)' }}>No live bus is approaching {sched.from} right now</div>
+            <div style={{ fontSize: 11, color: 'var(--mute)', margin: '2px 0 8px' }}>Next scheduled buses at {sched.from} → {sched.to} · times are estimated from the timetable</div>
+            {sched.list.slice(0, 5).map(u => {
+              const r = sched.tt.routes[u.rid]
+              return (
+                <div key={u.tid} onClick={() => nav(`/map?route=${encodeURIComponent(u.rid)}`)} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 0', borderTop: '1px solid #F0F4FA', cursor: 'pointer' }}>
+                  <div style={{ background: 'var(--blue)', color: 'white', fontFamily: 'Rajdhani,sans-serif', fontSize: 14, fontWeight: 700, padding: '2px 8px', borderRadius: 8, minWidth: 46, textAlign: 'center', flexShrink: 0 }}>{r?.p || r?.c}</div>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontFamily: 'Rajdhani,sans-serif', fontSize: 16, fontWeight: 700, color: 'var(--text)' }}>~{fmtClock(u.pass)}</div>
+                    <div style={{ fontSize: 11, color: 'var(--mute)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{r?.n} · reaches {sched.to} ~{fmtClock(u.reach)}</div>
+                  </div>
+                  <div style={{ fontFamily: 'Rajdhani,sans-serif', fontSize: 15, fontWeight: 700, color: 'var(--blue)', flexShrink: 0 }}>{waitText(u.wait)}</div>
+                </div>
+              )
+            })}
+            <button onClick={() => nav(`/timetable?from=${encodeURIComponent(fromParam)}&to=${encodeURIComponent(toParam)}`)} style={{ marginTop: 6, width: '100%', padding: '8px 0', background: 'var(--light)', color: 'var(--blue)', border: 'none', borderRadius: 8, fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>⏰ Full timetable</button>
+          </div>
+        )}
+
         {!loading && filtered.length === 0 && (
           <div style={{ textAlign: 'center', padding: '40px 20px' }}>
             <div style={{ fontSize: 40, marginBottom: 12 }}>
@@ -592,10 +644,10 @@ export default function Buses() {
             return (
               <div key={gKey} style={{ background: pal.bg, borderRadius: 12, margin: '0 14px 12px', boxShadow: 'var(--shadow)', overflow: 'hidden', cursor: 'pointer', border: `1.5px solid ${pal.bd}` }} onClick={go}>
                 <div style={{ padding: '12px 14px 10px', display: 'flex', alignItems: 'flex-start', gap: 10 }}>
-                  <div style={{ background: 'var(--blue)', color: 'white', fontFamily: 'Rajdhani,sans-serif', fontSize: 17, fontWeight: 700, padding: '3px 10px', borderRadius: 8, minWidth: 56, textAlign: 'center', flexShrink: 0 }}>{group.route_no}</div>
+                  <div style={{ background: 'var(--blue)', color: 'white', fontFamily: 'Rajdhani,sans-serif', fontSize: 17, fontWeight: 700, padding: '3px 10px', borderRadius: 8, minWidth: 56, textAlign: 'center', flexShrink: 0 }}>{group.pub || group.route_no}</div>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{group.route_name}</div>
-                    <div style={{ fontSize: 11, color: 'var(--mute)', marginTop: 2 }}>{group.ftype ? `${group.ftype} · ` : ''}{group.buses.length} {group.buses.length === 1 ? 'bus' : 'buses'}{group.depot ? ` · ${group.depot}` : ''}</div>
+                    <div style={{ fontSize: 11, color: 'var(--mute)', marginTop: 2 }}>{group.pub ? `${group.route_no} · ` : ''}{group.ftype ? `${group.ftype} · ` : ''}{group.buses.length} {group.buses.length === 1 ? 'bus' : 'buses'}{group.depot ? ` · ${group.depot}` : ''}</div>
                   </div>
                 </div>
                 <div style={{ padding: '8px 14px 10px', background: pal.strip, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -603,6 +655,16 @@ export default function Buses() {
                   <button onClick={e => { e.stopPropagation(); go() }}
                     style={{ background: 'var(--blue)', color: 'white', border: 'none', borderRadius: 6, padding: '5px 12px', fontSize: 12, fontWeight: 600, cursor: 'pointer', marginLeft: 10 }}>View →</button>
                 </div>
+                {fromParam && toParam && group.next && group.next.length > 0 && (
+                  <div style={{ padding: '6px 14px 8px', background: pal.bg, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', borderTop: '1px solid rgba(0,0,0,0.05)' }}>
+                    <span style={{ fontSize: 10, fontWeight: 700, color: 'var(--mute)', textTransform: 'uppercase' as const, letterSpacing: 0.4 }}>Scheduled at {sched?.from || fromParam}</span>
+                    {group.next.map(u => (
+                      <span key={u.tid} style={{ fontSize: 11, fontWeight: 600, color: 'var(--blue)', background: 'white', border: '1px solid #DCE6F7', borderRadius: 20, padding: '2px 8px' }}>
+                        ~{fmtClock(u.pass)} · {waitText(u.wait)}
+                      </span>
+                    ))}
+                  </div>
+                )}
                 {(group.buses.length > 1 || (fromParam && toParam && group.buses.length > 0)) && (
                   <div style={{ borderTop: '1px solid #F0F4FA' }}>
                     <button onClick={e => { e.stopPropagation(); setExpanded(prev => ({ ...prev, [gKey]: !prev[gKey] })) }}

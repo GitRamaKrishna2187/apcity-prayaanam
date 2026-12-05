@@ -10,13 +10,15 @@ export interface GShape {
   h: string                       // headsign
   p: [number, number][]           // polyline [lat, lon]
   s: [string, number, number][]   // stops [name, lat, lon] in order
+  o?: number[]                    // minutes after the trip's first-stop departure at which each stop is reached
 }
-export interface ShapeFile { vz: string[]; routes: Record<string, [string, string, string]>; shapes: Record<string, GShape>; trips: Record<string, string>; types?: string[]; ac?: number[] }
+// routes: rid -> [code, name, type, public number (when the schedule data has one)]
+export interface ShapeFile { vz: string[]; routes: Record<string, [string, string, string, string?]>; shapes: Record<string, GShape>; trips: Record<string, string>; types?: string[]; ac?: number[] }
 // compact on-disk form: shapes share polylines ("lines") and stop records ("stops"); expanded once after loading
 interface RawShapeFile extends Omit<ShapeFile, 'shapes'> {
   lines?: Record<string, [number, number][]>
   stops?: Record<string, [string, number, number]>
-  shapes: Record<string, { r: string; h: string; p: string | [number, number][]; s: (string | [string, number, number])[] }>
+  shapes: Record<string, { r: string; h: string; p: string | [number, number][]; s: (string | [string, number, number])[]; o?: number[] }>
 }
 export function expand(raw: RawShapeFile): ShapeFile {
   const shapes: Record<string, GShape> = {}
@@ -25,6 +27,7 @@ export function expand(raw: RawShapeFile): ShapeFile {
       r: sh.r, h: sh.h,
       p: typeof sh.p === 'string' ? (raw.lines?.[sh.p] || []) : sh.p,
       s: sh.s.map(x => (typeof x === 'string' ? (raw.stops?.[x] || [x, 0, 0]) : x)) as [string, number, number][],
+      o: sh.o,
     }
   }
   return { vz: raw.vz, routes: raw.routes, shapes, trips: raw.trips, types: raw.types, ac: raw.ac }
@@ -106,9 +109,10 @@ export function snapToShape(shape: GShape | null, lat: number, lon: number, maxM
   return r.d <= maxM ? r.at : [lat, lon]
 }
 
-export function routeInfo(f: ShapeFile | null, routeId: string | null | undefined): { code: string; name: string; type: string } | null {
+/** `num` is the public route number passengers know (e.g. 400), when the schedule data carries one; otherwise the reclaim code. */
+export function routeInfo(f: ShapeFile | null, routeId: string | null | undefined): { code: string; name: string; type: string; num: string } | null {
   const r = routeId && f ? f.routes[routeId] : null
-  return r ? { code: r[0], name: r[1], type: r[2] } : null
+  return r ? { code: r[0], name: r[1], type: r[2], num: r[3] || r[0] } : null
 }
 
 /** 1-based index of the last stop the bus has reached, by position along the line. */
@@ -286,4 +290,51 @@ export function stopArrivalTimes(shape: GShape, trail: TrailPoint[]): (number | 
     out[i] = chain[chain.length - 1].ts
   })
   return out
+}
+
+
+// ── Scheduled (timetable) buses ──
+export interface TTDir { f: string; t: string; x: [number, number, string, number][] }   // [dep, arr, trip id, type index]
+export interface TTRoute { c: string; n: string; y: string; s: string; d: TTDir[]; p?: string }
+export interface TTFile { types: string[]; ac: number[]; routes: Record<string, TTRoute> }
+const ttCache = new Map<string, Promise<TTFile | null>>()
+export function loadTimetable(cityId?: string): Promise<TTFile | null> {
+  const id = cityId || getCity()?.id
+  if (!id) return Promise.resolve(null)
+  let p = ttCache.get(id)
+  if (!p) {
+    p = fetch(`/data/${id}/timetable.json`).then(r => (r.ok ? r.json() : null)).catch(() => null)
+    ttCache.set(id, p)
+  }
+  return p
+}
+
+export interface Upcoming { tid: string; rid: string; key: string; pass: number; wait: number; ty: number; est: boolean; reach: number }   // reach = when it gets to the "to" stop
+/**
+ * Scheduled trips that will pass the "from" stop of each matching variant, soonest first.
+ * pass = first-stop departure + the stop's offset along the variant (est=false only if offsets are missing).
+ * All services run daily, so a trip is considered at today's, yesterday's (past-midnight run) and tomorrow's time.
+ * `nowMin` = IST minutes since midnight. wait is in minutes (0 = due now).
+ */
+export function upcomingAtStop(f: ShapeFile, tt: TTFile, matches: StopMatch[], nowMin: number, horizon = 24 * 60): Upcoming[] {
+  const byKey = new Map(matches.map(m => [m.key, m]))
+  const out: Upcoming[] = []
+  const seen = new Set<string>()
+  for (const m of matches) {
+    const route = tt.routes[m.shape.r]
+    if (!route) continue
+    const off = m.shape.o?.[m.fi]
+    for (const d of route.d) {
+      for (const [dep, , tid, ty] of d.x) {
+        if (byKey.get(f.trips[tid]) !== m || seen.has(tid)) continue
+        const base = dep + (off ?? 0)
+        let best = Infinity
+        for (const k of [-1440, 0, 1440]) { const w = base + k - nowMin; if (w >= 0 && w < best) best = w }
+        if (best > horizon) continue
+        seen.add(tid)
+        out.push({ tid, rid: m.shape.r, key: m.key, pass: nowMin + best, wait: best, ty, est: off != null, reach: nowMin + best + ((m.shape.o?.[m.ti] ?? 0) - (off ?? 0)) })
+      }
+    }
+  }
+  return out.sort((a, b) => a.wait - b.wait)
 }

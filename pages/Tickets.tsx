@@ -685,7 +685,7 @@ export default function Tickets() {
           {feedRoutes && feedRoutes.map(r => (
             <div key={r.id} style={{ margin: '0 14px 10px', background: 'white', borderRadius: 12, boxShadow: 'var(--shadow)', overflow: 'hidden' }}>
               <div style={{ padding: '12px 14px', display: 'flex', alignItems: 'center', gap: 10 }}>
-                <div style={{ background: '#EBF2FF', color: '#1B3A6B', fontFamily: 'Rajdhani,sans-serif', fontSize: 17, fontWeight: 700, padding: '5px 12px', borderRadius: 8, minWidth: 62, textAlign: 'center' }}>{r.code}</div>
+                <div style={{ background: '#EBF2FF', color: '#1B3A6B', fontFamily: 'Rajdhani,sans-serif', fontSize: 17, fontWeight: 700, padding: '5px 12px', borderRadius: 8, minWidth: 62, textAlign: 'center' }}>{(r as { num?: string }).num || r.code}</div>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)' }}>{r.type || 'APSRTC service'}</div>
                   <div style={{ fontSize: 11, color: 'var(--mute)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.name}</div>
