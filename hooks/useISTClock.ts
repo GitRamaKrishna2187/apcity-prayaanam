@@ -66,7 +66,7 @@ export function ISTStatusBar() {
         {time}
       </span>
       <span style={{ color: 'rgba(255,255,255,0.85)', fontSize: 11, fontWeight: 500 }}>
-        APSRTC APCityPrayaanam • 4G
+        APSRTC APCityPrayaanam
       </span>
     </div>
   )

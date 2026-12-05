@@ -1,0 +1,104 @@
+{
+ "visakhapatnam": {
+  "name": "Visakhapatnam",
+  "lat": 17.74,
+  "lon": 83.22,
+  "ext": 0.24
+ },
+ "vijayawada": {
+  "name": "Vijayawada",
+  "lat": 16.51,
+  "lon": 80.63,
+  "ext": 0.14
+ },
+ "guntur": {
+  "name": "Guntur",
+  "lat": 16.31,
+  "lon": 80.44,
+  "ext": 0.12
+ },
+ "tirupati": {
+  "name": "Tirupati",
+  "lat": 13.63,
+  "lon": 79.42,
+  "ext": 0.12
+ },
+ "kakinada": {
+  "name": "Kakinada",
+  "lat": 16.96,
+  "lon": 82.24,
+  "ext": 0.12
+ },
+ "rajahmundry": {
+  "name": "Rajahmundry",
+  "lat": 17.0,
+  "lon": 81.78,
+  "ext": 0.12
+ },
+ "nellore": {
+  "name": "Nellore",
+  "lat": 14.44,
+  "lon": 79.99,
+  "ext": 0.12
+ },
+ "kurnool": {
+  "name": "Kurnool",
+  "lat": 15.83,
+  "lon": 78.04,
+  "ext": 0.12
+ },
+ "anantapur": {
+  "name": "Anantapur",
+  "lat": 14.68,
+  "lon": 77.6,
+  "ext": 0.12
+ },
+ "kadapa": {
+  "name": "Kadapa",
+  "lat": 14.47,
+  "lon": 78.82,
+  "ext": 0.12
+ },
+ "eluru": {
+  "name": "Eluru",
+  "lat": 16.71,
+  "lon": 81.1,
+  "ext": 0.1
+ },
+ "ongole": {
+  "name": "Ongole",
+  "lat": 15.5,
+  "lon": 80.05,
+  "ext": 0.1
+ },
+ "srikakulam": {
+  "name": "Srikakulam",
+  "lat": 18.3,
+  "lon": 83.9,
+  "ext": 0.1
+ },
+ "vizianagaram": {
+  "name": "Vizianagaram",
+  "lat": 18.11,
+  "lon": 83.4,
+  "ext": 0.1
+ },
+ "machilipatnam": {
+  "name": "Machilipatnam",
+  "lat": 16.19,
+  "lon": 81.14,
+  "ext": 0.1
+ },
+ "chittoor": {
+  "name": "Chittoor",
+  "lat": 13.22,
+  "lon": 79.1,
+  "ext": 0.1
+ },
+ "andhra-pradesh": {
+  "name": "Andhra Pradesh",
+  "lat": 15.9,
+  "lon": 79.7,
+  "ext": 12
+ }
+}

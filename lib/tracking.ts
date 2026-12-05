@@ -1,11 +1,12 @@
 import { supabase } from './supabase'
+import { getCity, inCityBounds } from './cities'
 
 // Live bus tracking from the reclaim.city APSRTC GTFS-Realtime feed.
 // Data: © reclaim.city contributors, licensed under ODbL 1.0 — https://github.com/reclaimchennai/apsrtc
 // An unofficial, community-built source. Ingest runs server-side (Supabase Edge Function `rt-ingest`);
 // the app only READS rt_* tables / the v_route_live view with the public anon key.
 
-export const RT_ATTRIBUTION = 'Live positions: reclaim.city (ODbL) · unofficial data'
+export const RT_ATTRIBUTION = 'Routes: reclaim.city · Vizag Bus Map · Live: reclaim.city (ODbL) · unofficial data'
 export const RT_ATTRIBUTION_URL = 'https://github.com/reclaimchennai/apsrtc'
 
 export type TrackState = 'live' | 'last_seen' | 'offline'
@@ -32,6 +33,7 @@ export interface LiveBusRow {
   lat: number
   lon: number
   speed_kmph: number | null
+  trip_id?: string | null
 }
 
 interface StopCoord {
@@ -41,7 +43,10 @@ interface StopCoord {
 }
 
 // Route 2047 stays disabled even if the config row cannot be read.
-const FALLBACK: RtConfig = { enabled: false, disabledRoutes: ['2047'], staleAfterS: 120, offlineAfterS: 600 }
+// The reclaim.city feed reports each bus roughly every 8 min (90th percentile ~17 min), so a bus is
+// "live" if it reported within 15 min. Anything older is "last seen" (parked, tracker off or trip ended).
+export const LIVE_WINDOW_S = 900
+const FALLBACK: RtConfig = { enabled: false, disabledRoutes: ['2047'], staleAfterS: LIVE_WINDOW_S, offlineAfterS: 1800 }
 let cache: { at: number; cfg: RtConfig } | null = null
 
 export async function getRtConfig(): Promise<RtConfig> {
@@ -57,8 +62,8 @@ export async function getRtConfig(): Promise<RtConfig> {
     const cfg: RtConfig = {
       enabled: rt?.enabled === true,
       disabledRoutes: Array.isArray(dis) ? (dis as string[]).map(String) : FALLBACK.disabledRoutes,
-      staleAfterS: rt?.stale_after_s ?? 120,
-      offlineAfterS: rt?.offline_after_s ?? 600,
+      staleAfterS: Math.max(rt?.stale_after_s ?? 0, LIVE_WINDOW_S),
+      offlineAfterS: rt?.offline_after_s ?? 1800,
     }
     cache = { at: Date.now(), cfg }
     return cfg
@@ -91,7 +96,7 @@ export async function fetchLiveBuses(routeNos: string[]): Promise<LiveBusRow[]> 
   if (routeNos.length === 0) return []
   const { data, error } = await supabase
     .from('v_route_live')
-    .select('app_route_no,registration,lat,lon,speed_kmph,feed_ts,track_state')
+    .select('app_route_no,registration,lat,lon,speed_kmph,feed_ts,track_state,trip_id')
     .in('app_route_no', routeNos)
   if (error) throw error
   const seen = new Set<string>()
@@ -116,6 +121,7 @@ export async function fetchLiveBuses(routeNos: string[]): Promise<LiveBusRow[]> 
       lat: r.lat,
       lon: r.lon,
       speed_kmph: r.speed_kmph,
+      trip_id: r.trip_id,
     })
   }
   return out
@@ -166,27 +172,36 @@ export interface AnyLiveBus {
   registration: string
   lat: number
   lon: number
+  heading?: number | null
   speed_kmph: number | null
   feed_ts: string
   route_id: string | null
+  trip_id: string | null
   depot: string | null
   track_state: TrackState
 }
 
 // Every Vizag-depot bus currently in the feed (offline ones dropped), regardless of route mapping.
-export async function fetchAllLive(cfg: RtConfig): Promise<AnyLiveBus[]> {
+export async function fetchAllLive(cfg: RtConfig, maxAgeS?: number): Promise<AnyLiveBus[]> {
+  // Filter on the server: the table keeps every vehicle seen in the last days (thousands of rows) and the API
+  // returns at most 1000 rows, so an unfiltered read silently dropped most of the live buses.
+  const maxAge = maxAgeS ?? cfg.offlineAfterS
+  const cutoff = new Date(Date.now() - maxAge * 1000).toISOString()
   const { data, error } = await supabase
     .from('rt_vehicle_latest')
-    .select('registration,lat,lon,speed_kmph,feed_ts,route_id,depot')
+    .select('registration,lat,lon,heading,speed_kmph,feed_ts,route_id,trip_id,depot')
+    .gte('feed_ts', cutoff)
+    .order('feed_ts', { ascending: false })
+    .limit(1000)
   if (error) throw error
   const now = Date.now()
   const out: AnyLiveBus[] = []
   for (const r of data || []) {
     const age = (now - new Date(r.feed_ts).getTime()) / 1000
-    if (age >= cfg.offlineAfterS) continue
+    if (age >= (maxAgeS ?? cfg.offlineAfterS)) continue
     out.push({
-      id: r.registration, registration: r.registration, lat: r.lat, lon: r.lon,
-      speed_kmph: r.speed_kmph, feed_ts: r.feed_ts, route_id: r.route_id, depot: r.depot,
+      id: r.registration, registration: r.registration, lat: r.lat, lon: r.lon, heading: r.heading,
+      speed_kmph: r.speed_kmph, feed_ts: r.feed_ts, route_id: r.route_id, trip_id: r.trip_id, depot: r.depot,
       track_state: age < cfg.staleAfterS ? 'live' : 'last_seen',
     })
   }
@@ -201,4 +216,18 @@ export async function getGtfsToApp(): Promise<Record<string, string>> {
     for (const r of data || []) m[r.gtfs_route_id] = r.app_route_no
     return m
   } catch { return {} }
+}
+
+// gtfs route_ids mapped to one app route
+export async function getGtfsIdsForApp(routeNo: string): Promise<string[]> {
+  try {
+    const { data } = await supabase.from('route_xwalk').select('gtfs_route_id').eq('app_route_no', routeNo)
+    return (data || []).map(r => r.gtfs_route_id)
+  } catch { return [] }
+}
+
+// Is the point inside the selected city's map area?
+export function inCity(lat: number, lon: number): boolean {
+  const c = getCity()
+  return c ? inCityBounds(c, lat, lon) : false
 }

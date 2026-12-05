@@ -25,7 +25,7 @@ export default function StatusBar() {
         {time}
       </span>
       <span style={{ color: 'rgba(255,255,255,0.85)', fontSize: 11, fontWeight: 500 }}>
-        APCityPrayaanam • 4G
+        APCityPrayaanam
       </span>
     </div>
   )
