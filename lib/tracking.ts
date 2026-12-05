@@ -181,9 +181,16 @@ export interface AnyLiveBus {
 
 // Every Vizag-depot bus currently in the feed (offline ones dropped), regardless of route mapping.
 export async function fetchAllLive(cfg: RtConfig, maxAgeS?: number): Promise<AnyLiveBus[]> {
+  // Filter on the server: the table keeps every vehicle seen in the last days (thousands of rows) and the API
+  // returns at most 1000 rows, so an unfiltered read silently dropped most of the live buses.
+  const maxAge = maxAgeS ?? cfg.offlineAfterS
+  const cutoff = new Date(Date.now() - maxAge * 1000).toISOString()
   const { data, error } = await supabase
     .from('rt_vehicle_latest')
     .select('registration,lat,lon,speed_kmph,feed_ts,route_id,trip_id,depot')
+    .gte('feed_ts', cutoff)
+    .order('feed_ts', { ascending: false })
+    .limit(1000)
   if (error) throw error
   const now = Date.now()
   const out: AnyLiveBus[] = []
