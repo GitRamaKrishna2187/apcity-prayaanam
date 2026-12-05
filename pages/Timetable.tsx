@@ -65,9 +65,9 @@ export default function Timetable() {
   const live = useMemo(() => allLive.filter(b => b.route_id === selId && isFresh(b)).sort((a, b) => b.feed_ts.localeCompare(a.feed_ts)), [allLive, selId])
   const liveCount = useMemo(() => {
     const m: Record<string, number> = {}
-    for (const b of allLive) if (b.route_id && isFresh(b)) m[b.route_id] = (m[b.route_id] || 0) + 1
+    for (const b of allLive) if (b.route_id && data?.routes[b.route_id] && isFresh(b)) m[b.route_id] = (m[b.route_id] || 0) + 1
     return m
-  }, [allLive])
+  }, [allLive, data])
   const liveByTrip = useMemo(() => {
     const m: Record<string, AnyLiveBus> = {}
     for (const b of live) if (b.trip_id && !m[b.trip_id]) m[b.trip_id] = b

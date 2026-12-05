@@ -3,7 +3,8 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useLang } from '../i18n/LanguageContext'
 import StatusBar from './StatusBar'
 import LiveMap from './LiveMap'
-import { loadShapes, pickShape, snapToShape, routeInfo, currentStopOnShape } from '../lib/shapes'
+import { loadShapes, pickShape, snapToShape, routeInfo, currentStopOnShape, stopArrivalTimes, type TrailPoint } from '../lib/shapes'
+import { supabase } from '../lib/supabase'
 import {
   getRtConfig, fetchAllLive, inCity, getGtfsToApp, gtfsLabel, RT_ATTRIBUTION_URL,
   type AnyLiveBus, type RtConfig,
@@ -60,6 +61,29 @@ export default function LiveMapPage() {
     : selBus ? pickShape(shapeFile, selBus.trip_id, selBus.route_id ? [selBus.route_id] : [], selBus.lat, selBus.lon)
     : routeId ? pickShape(shapeFile, null, [routeId]) : null
   const curIdx = selBus && shape ? currentStopOnShape(shape, selBus.lat, selBus.lon) : 0
+
+  // GPS history of the selected bus (last 5 h) -> estimated time it reached each stop
+  const [trail, setTrail] = useState<TrailPoint[]>([])
+  const selReg = selBus?.registration
+  const selTs = selBus?.feed_ts
+  useEffect(() => {
+    if (!selReg || !routeId) { setTrail([]); return }
+    let alive = true
+    const since = new Date(Date.now() - 5 * 3600 * 1000).toISOString()
+    supabase.from('rt_position_log').select('lat,lon,feed_ts').eq('registration', selReg).gte('feed_ts', since).order('feed_ts', { ascending: true }).limit(200)
+      .then(({ data }) => {
+        if (!alive) return
+        setTrail((data || []).map((r: { lat: number; lon: number; feed_ts: string }) => ({ lat: r.lat, lon: r.lon, ts: new Date(r.feed_ts).getTime() })))
+      })
+    return () => { alive = false }
+  }, [selReg, selTs, routeId])
+  const arrivals = useMemo(() => {
+    if (!shape || !selBus || !trail.length) return [] as (number | null)[]
+    const cur = { lat: selBus.lat, lon: selBus.lon, ts: new Date(selBus.feed_ts).getTime() }
+    const all = trail.some(p => p.ts >= cur.ts) ? trail : [...trail, cur]
+    return stopArrivalTimes(shape, all)
+  }, [shape, selBus, trail])
+  const clock = (ms: number) => new Date(ms).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' }).toUpperCase()
   const shapeStops = shape ? shape.s.map((x, i) => ({ stop_name: x[0], stop_index: i + 1, latitude: x[1], longitude: x[2] })) : []
 
   // show each bus on its road line when it is close to it (GTFS lines are coarse, GPS is noisy)
@@ -175,7 +199,12 @@ export default function LiveMapPage() {
                       border: `2.5px solid ${here ? 'var(--blue)' : passed ? '#1A7A4A' : '#D1DCF0'}`,
                       boxShadow: here ? '0 0 0 4px rgba(27,58,107,0.18)' : 'none',
                     }} />
-                    <div style={{ fontSize: here ? 14 : 13, fontWeight: here ? 700 : 500, color: here ? 'var(--blue)' : passed ? '#1A7A4A' : 'var(--text)', lineHeight: '18px' }}>{stop[0]}</div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
+                      <div style={{ fontSize: here ? 14 : 13, fontWeight: here ? 700 : 500, color: here ? 'var(--blue)' : passed ? '#1A7A4A' : 'var(--text)', lineHeight: '18px' }}>{stop[0]}</div>
+                      {(passed || here) && arrivals[idx] != null && (
+                        <div style={{ fontSize: 11, fontWeight: 600, color: here ? 'var(--blue)' : 'var(--mute)', flexShrink: 0 }}>{clock(arrivals[idx] as number)}</div>
+                      )}
+                    </div>
                   </div>
                 )
               })}
@@ -185,6 +214,9 @@ export default function LiveMapPage() {
                 style={{ marginTop: 14, background: 'var(--blue)', color: 'white', border: 'none', borderRadius: 8, padding: '6px 14px', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>
                 {t('viewRoute')} {appRoute} →
               </button>
+            )}
+            {selBus && arrivals.some(x => x != null) && (
+              <div style={{ fontSize: 10, color: 'var(--mute)', marginTop: 12 }}>Arrival times are estimated from the bus's GPS pings.</div>
             )}
             <div style={{ fontSize: 10, color: 'var(--mute)', marginTop: 14 }}>
               <a href={RT_ATTRIBUTION_URL} target="_blank" rel="noreferrer" style={{ color: 'var(--mute)' }}>{t('liveSource')}</a>

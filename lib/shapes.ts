@@ -161,3 +161,62 @@ export function routesBetween(f: ShapeFile, from: string, to: string): string[] 
   }
   return [...out]
 }
+
+
+// ── When did the bus reach each stop? Estimated from its GPS history (position pings, ~every 5–8 min) ──
+/** Distance (m) along the polyline of the point nearest to (lat, lon), plus how far off the line it is. */
+export function alongShape(pts: [number, number][], lat: number, lon: number): { along: number; off: number } {
+  const c = Math.cos((lat * Math.PI) / 180)
+  const px = lon * M_LAT * c, py = lat * M_LAT
+  let cum = 0, best = Infinity, bestAlong = 0
+  for (let i = 0; i < pts.length - 1; i++) {
+    const ax = pts[i][1] * M_LAT * c, ay = pts[i][0] * M_LAT
+    const bx = pts[i + 1][1] * M_LAT * c, by = pts[i + 1][0] * M_LAT
+    const dx = bx - ax, dy = by - ay
+    const L = dx * dx + dy * dy
+    const u = L === 0 ? 0 : Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / L))
+    const d = Math.hypot(px - ax - u * dx, py - ay - u * dy)
+    const seg = Math.sqrt(L)
+    if (d < best) { best = d; bestAlong = cum + u * seg }
+    cum += seg
+  }
+  return { along: bestAlong, off: best }
+}
+
+export interface TrailPoint { lat: number; lon: number; ts: number }
+/**
+ * Estimated arrival time (ms since epoch) at each stop of `shape`, or null where it can't be told
+ * (the bus had not been logged yet, or has not reached the stop). Only the current trip's pings are
+ * used: walking back from the latest ping while the bus keeps moving backwards along the line.
+ */
+export function stopArrivalTimes(shape: GShape, trail: TrailPoint[]): (number | null)[] {
+  const out: (number | null)[] = shape.s.map(() => null)
+  if (!shape.p.length || trail.length < 2) return out
+  const pts = [...trail].sort((a, b) => a.ts - b.ts)
+    .map(p => ({ ...alongShape(shape.p, p.lat, p.lon), ts: p.ts }))
+    .filter(p => p.off <= 600)
+  if (pts.length < 2) return out
+  // walk back from the latest ping while the along-line distance does not jump forward (previous trip / other direction)
+  let start = pts.length - 1
+  for (let i = pts.length - 2; i >= 0; i--) {
+    if (pts[i].along > pts[i + 1].along + 400) break
+    start = i
+  }
+  const chain = pts.slice(start)
+  let run = 0
+  const a = chain.map(p => (run = Math.max(run, p.along)))
+  let sRun = 0
+  shape.s.forEach((st, i) => {
+    const sa = (sRun = Math.max(sRun, alongShape(shape.p, st[1], st[2]).along))
+    if (sa < a[0] - 250 || sa > a[a.length - 1] + 150) return        // before the first ping / not reached yet
+    if (sa <= a[0]) { out[i] = chain[0].ts; return }
+    for (let k = 0; k < a.length - 1; k++) {
+      if (sa >= a[k] && sa <= a[k + 1]) {
+        out[i] = a[k + 1] === a[k] ? chain[k].ts : chain[k].ts + (chain[k + 1].ts - chain[k].ts) * ((sa - a[k]) / (a[k + 1] - a[k]))
+        return
+      }
+    }
+    out[i] = chain[chain.length - 1].ts
+  })
+  return out
+}
