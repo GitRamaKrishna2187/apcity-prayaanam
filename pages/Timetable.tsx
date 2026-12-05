@@ -6,7 +6,7 @@ import { getRtConfig, fetchAllLive, LIVE_WINDOW_S, type AnyLiveBus } from '../li
 import StatusBar from './StatusBar'
 import { useRequireCity } from '../hooks/useRequireCity'
 import { cityName } from '../lib/cities'
-import { loadShapes, matchBetween, upcomingAtStop, type ShapeFile, type StopMatch, type TTFile, type TTRoute, type TTDir } from '../lib/shapes'
+import { loadShapes, matchBetween, upcomingAtStop, classifyBus, type BusLeg, type ShapeFile, type StopMatch, type TTFile, type TTRoute, type TTDir } from '../lib/shapes'
 import StopField from './StopField'
 
 // Timetable from the reclaim.city APSRTC GTFS (ODbL 1.0, © reclaim.city contributors):
@@ -30,6 +30,8 @@ function countdown(diff: number): string {
   return `${Math.floor(diff / 60)}h ${diff % 60}m`
 }
 const isFresh = (b: AnyLiveBus) => (Date.now() - new Date(b.feed_ts).getTime()) / 1000 < LIVE_WINDOW_S
+const PASSED_KEEP_MIN = 10   // From→To: a live bus that passed the stop stays listed this long
+const DUE_SOON_MIN = 30      // …and scheduled buses due at the stop within this many minutes are listed under the live ones
 const natural = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true })
 
 export default function Timetable() {
@@ -108,10 +110,45 @@ export default function Timetable() {
   const pairRoutes = useMemo(() => (pairMatches ? new Set(pairMatches.map(m => m.shape.r)) : null), [pairMatches])
   const fromLabel = pairMatches?.[0] ? pairMatches[0].shape.s[pairMatches[0].fi][0] : from.trim()
   const toLabel = pairMatches?.[0] ? pairMatches[0].shape.s[pairMatches[0].ti][0] : to.trim()
-  const upcoming = useMemo(
-    () => (shapes && data && pairMatches ? upcomingAtStop(shapes, data, pairMatches, now) : []),
+  // every scheduled trip of the day between the two stops (each once), soonest first
+  const upAll = useMemo(
+    () => (shapes && data && pairMatches ? upcomingAtStop(shapes, data, pairMatches, now, 24 * 60) : []),
     [shapes, data, pairMatches, now],
   )
+  // live buses on those routes running From → To: yet to reach "from" (green) or passed it in the last 10 min (grey)
+  const liveLegs = useMemo(() => {
+    if (!shapes || !pairMatches || !pairRoutes) return []
+    const byRoute: Record<string, StopMatch[]> = {}
+    for (const m of pairMatches) (byRoute[m.shape.r] ||= []).push(m)
+    const out: { b: AnyLiveBus; c: BusLeg }[] = []
+    for (const b of allLive) {
+      if (!b.route_id || !byRoute[b.route_id] || !isFresh(b)) continue
+      if (typeFilter !== 'all' && data?.routes[b.route_id]?.y !== typeFilter) continue
+      const c = classifyBus(shapes, byRoute[b.route_id], b)
+      if (!c || (c.leg === 'passed' && c.mins > PASSED_KEEP_MIN)) continue
+      out.push({ b, c })
+    }
+    return out.sort((x, y) => (x.c.leg === y.c.leg ? 0 : x.c.leg === 'ahead' ? -1 : 1) || (x.c.leg === 'ahead' ? x.c.away - y.c.away : x.c.mins - y.c.mins))
+  }, [shapes, pairMatches, pairRoutes, allLive, typeFilter, data])
+  const pairLive = useMemo(() => {
+    const m: Record<string, number> = {}
+    for (const { b } of liveLegs) m[b.route_id as string] = (m[b.route_id as string] || 0) + 1
+    return m
+  }, [liveLegs])
+  const pairTrips = useMemo(() => {
+    const m: Record<string, number> = {}
+    for (const u of upAll) m[u.rid] = (m[u.rid] || 0) + 1
+    return m
+  }, [upAll])
+  const lc: Record<string, number> = pairOn ? pairLive : liveCount
+  // buses due at "from" in the next 30 min that are not already shown as live
+  const dueSoon = useMemo(() => {
+    const shown = new Set(liveLegs.map(x => x.b.trip_id).filter(Boolean) as string[])
+    return upAll.filter(u => u.wait <= DUE_SOON_MIN && !shown.has(u.tid) && (typeFilter === 'all' || data?.routes[u.rid]?.y === typeFilter))
+  }, [upAll, liveLegs, typeFilter, data])
+  const [showAllTrips, setShowAllTrips] = useState(false)
+  const dayList = useMemo(() => upAll.filter(u => typeFilter === 'all' || data?.routes[u.rid]?.y === typeFilter)
+    .map(u => ({ u, tod: u.pass % 1440 })).sort((a, b) => a.tod - b.tod), [upAll, typeFilter, data])
   // directions of a route that actually run from → to
   const pairDirs = (rid: string): TTDir[] => {
     const r = data?.routes[rid]
@@ -129,8 +166,8 @@ export default function Timetable() {
       .filter(([id]) => !pairRoutes || pairRoutes.has(id))
       .filter(([, r]) => pairRoutes || !q || r.c.toLowerCase().includes(q) || (r.p || '').toLowerCase().includes(q) || r.n.toLowerCase().includes(q) || r.s.toLowerCase().includes(q))
       // routes with live buses first (most live buses on top), then the rest in route-number order
-      .sort((a, b) => (liveCount[b[0]] || 0) - (liveCount[a[0]] || 0) || natural(a[1].c, b[1].c))
-  }, [data, search, liveCount, typeFilter, pairRoutes])
+      .sort((a, b) => (lc[b[0]] || 0) - (lc[a[0]] || 0) || natural(a[1].c, b[1].c))
+  }, [data, search, lc, typeFilter, pairRoutes])
   // bus types in this city: routes per type, and how many of them have live buses
   const typeOptions = useMemo(() => {
     const m: Record<string, { n: number; live: number }> = {}
@@ -140,8 +177,8 @@ export default function Timetable() {
     }
     return Object.entries(m).sort((a, b) => b[1].live - a[1].live || b[1].n - a[1].n)
   }, [data, liveCount])
-  const shownLive = useMemo(() => list.reduce((a, [id]) => a + (liveCount[id] || 0), 0), [list, liveCount])
-  const shownLiveRoutes = useMemo(() => list.filter(([id]) => liveCount[id]).length, [list, liveCount])
+  const shownLive = useMemo(() => list.reduce((a, [id]) => a + (lc[id] || 0), 0), [list, lc])
+  const shownLiveRoutes = useMemo(() => list.filter(([id]) => lc[id]).length, [list, lc])
 
   const sel = data && selId ? data.routes[selId] : null
   const selDirs = sel ? pairDirs(selId) : []
@@ -235,43 +272,80 @@ export default function Timetable() {
                 No direct bus from {from.trim()} to {to.trim()} in {city ? cityName(city, lang) : 'this area'}. Try a nearby stop or swap the two.
               </div>
             )}
-            {pairOn && pairMatches && pairMatches.length > 0 && (
-              <>
-                <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--mute)', textTransform: 'uppercase' as const, letterSpacing: 0.4, marginBottom: 4 }}>
-                  Next buses at {fromLabel} → {toLabel}
-                </div>
-                <div style={{ fontSize: 11, color: 'var(--mute)', marginBottom: 8 }}>
-                  {pairRoutes!.size} route{pairRoutes!.size === 1 ? '' : 's'} · times at your stop are estimated from the schedule
-                  {totalLive > 0 ? '' : ' · no live GPS right now'}
-                </div>
-                {upcoming.length === 0 && <div style={{ fontSize: 12, color: 'var(--mute)', padding: '8px 0' }}>No scheduled trips found for these stops.</div>}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  {upcoming.slice(0, 12).map(u => {
-                    const r = data.routes[u.rid]
-                    const lb = liveTripAll[u.tid]
-                    return (
-                      <button key={u.tid} onClick={() => openRoute(u.rid, u.tid)} style={{
-                        background: lb ? '#E7F6EC' : 'white', border: lb ? '1.5px solid #34A265' : '1.5px solid #EEF2F8', borderRadius: 10,
-                        padding: '10px 12px', display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer', textAlign: 'left' as const, boxShadow: 'var(--shadow)', width: '100%',
-                      }}>
-                        <div style={{ background: 'var(--blue)', color: 'white', fontFamily: 'Rajdhani,sans-serif', fontSize: 14, fontWeight: 700, padding: '3px 8px', borderRadius: 8, minWidth: 48, textAlign: 'center' as const, flexShrink: 0 }}>{r.p || r.c}</div>
-                        <div style={{ flex: 1, minWidth: 0 }}>
-                          <div style={{ fontFamily: 'Rajdhani,sans-serif', fontSize: 17, fontWeight: 700, color: lb ? '#146B3A' : 'var(--text)' }}>~{fmt(u.pass)}</div>
-                          <div style={{ fontSize: 11, color: 'var(--mute)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                            {r.n} · reaches {toLabel} ~{fmt(u.reach)}
+            {pairOn && pairMatches && pairMatches.length > 0 && (() => {
+              const nAhead = liveLegs.filter(x => x.c.leg === 'ahead').length
+              const nPassed = liveLegs.length - nAhead
+              const km = (m: number) => (m < 950 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1)} km`)
+              const tile = (key: string, rid: string, tone: 'green' | 'grey' | 'white', right: React.ReactNode, mid: React.ReactNode, onClick: () => void) => {
+                const r = data.routes[rid]
+                const pal = tone === 'green' ? { bg: '#E7F6EC', bd: '#34A265', fg: '#146B3A' } : tone === 'grey' ? { bg: '#EFF1F4', bd: '#C4CAD3', fg: '#5B6572' } : { bg: 'white', bd: '#EEF2F8', fg: 'var(--text)' }
+                return (
+                  <button key={key} onClick={onClick} style={{ background: pal.bg, border: `1.5px solid ${pal.bd}`, borderRadius: 10, padding: '10px 12px', display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer', textAlign: 'left' as const, boxShadow: 'var(--shadow)', width: '100%' }}>
+                    <div style={{ background: 'var(--blue)', color: 'white', fontFamily: 'Rajdhani,sans-serif', fontSize: 14, fontWeight: 700, padding: '3px 8px', borderRadius: 8, minWidth: 48, textAlign: 'center' as const, flexShrink: 0 }}>{r.p || r.c}</div>
+                    <div style={{ flex: 1, minWidth: 0, color: pal.fg }}>{mid}<div style={{ fontSize: 11, color: tone === 'white' ? 'var(--mute)' : pal.fg, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{r.n}</div></div>
+                    <div style={{ textAlign: 'right' as const, flexShrink: 0, color: pal.fg }}>{right}</div>
+                  </button>
+                )
+              }
+              const head = (txt: string) => <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--mute)', textTransform: 'uppercase' as const, letterSpacing: 0.4, margin: '12px 2px 6px' }}>{txt}</div>
+              return (
+                <>
+                  <div style={{ background: 'white', borderRadius: 12, padding: '12px 14px', boxShadow: 'var(--shadow)', marginBottom: 4 }}>
+                    <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text)' }}>{fromLabel} → {toLabel}</div>
+                    <div style={{ display: 'flex', gap: 14, marginTop: 8 }}>
+                      {([[pairRoutes!.size, 'routes'], [upAll.length, 'buses today'], [nAhead, 'live · coming'], [nPassed, 'just passed']] as [number, string][]).map(([n, l]) => (
+                        <div key={l} style={{ flex: 1 }}>
+                          <div style={{ fontFamily: 'Rajdhani,sans-serif', fontSize: 22, fontWeight: 700, color: l.startsWith('live') && n ? '#146B3A' : 'var(--blue)', lineHeight: 1 }}>{n}</div>
+                          <div style={{ fontSize: 10, color: 'var(--mute)' }}>{l}</div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {liveLegs.length > 0 && head('Live now')}
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    {liveLegs.map(({ b, c }) => tile(
+                      b.id, b.route_id as string, c.leg === 'ahead' ? 'green' : 'grey',
+                      <div style={{ fontFamily: 'Rajdhani,sans-serif', fontSize: 15, fontWeight: 700 }}>{c.leg === 'ahead' ? (c.mins <= 0 ? 'Arriving' : `~${c.mins} min`) : `${c.mins <= 0 ? '<1' : c.mins} min ago`}</div>,
+                      <div style={{ fontSize: 13, fontWeight: 700 }}>● {b.registration} · {c.leg === 'ahead' ? `yet to reach ${fromLabel} · ${km(c.away)}` : `passed ${fromLabel} · ${km(c.away)} ago`}</div>,
+                      () => nav(`/map?route=${encodeURIComponent(b.route_id as string)}&bus=${encodeURIComponent(b.registration)}`),
+                    ))}
+                  </div>
+
+                  {head(`Due at ${fromLabel} in the next ${DUE_SOON_MIN} min`)}
+                  {dueSoon.length === 0
+                    ? <div style={{ fontSize: 12, color: 'var(--mute)', padding: '2px 2px 4px' }}>No scheduled bus is due in the next {DUE_SOON_MIN} min.</div>
+                    : <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                        {dueSoon.map(u => tile(
+                          u.tid, u.rid, 'white',
+                          <div style={{ fontFamily: 'Rajdhani,sans-serif', fontSize: 15, fontWeight: 700, color: 'var(--blue)' }}>{countdown(u.wait)}</div>,
+                          <div style={{ fontFamily: 'Rajdhani,sans-serif', fontSize: 17, fontWeight: 700, color: 'var(--text)' }}>~{fmt(u.pass)} <span style={{ fontSize: 11, fontWeight: 400, color: 'var(--mute)' }}>· reaches {toLabel} ~{fmt(u.reach)}</span></div>,
+                          () => openRoute(u.rid, u.tid),
+                        ))}
+                      </div>}
+                  <div style={{ fontSize: 10, color: 'var(--mute)', marginTop: 6 }}>Times at your stop are estimated from the schedule.</div>
+
+                  <button onClick={() => setShowAllTrips(v => !v)} style={{ width: '100%', marginTop: 10, padding: '9px 0', background: 'white', border: '1.5px solid #DCE6F7', borderRadius: 10, color: 'var(--blue)', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
+                    {showAllTrips ? '▲ Hide' : '▼ Show'} all {dayList.length} buses today at {fromLabel}
+                  </button>
+                  {showAllTrips && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginTop: 6 }}>
+                      {dayList.map(({ u, tod }) => {
+                        const r = data.routes[u.rid]
+                        const gone = tod < now
+                        return (
+                          <div key={u.tid} onClick={() => openRoute(u.rid, u.tid)} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '7px 10px', background: gone ? '#F8F8F8' : 'white', borderRadius: 8, opacity: gone ? 0.55 : 1, cursor: 'pointer', border: '1px solid #EEF2F8' }}>
+                            <div style={{ fontFamily: 'Rajdhani,sans-serif', fontSize: 15, fontWeight: 700, minWidth: 66 }}>~{fmt(tod)}</div>
+                            <div style={{ background: 'var(--blue)', color: 'white', fontFamily: 'Rajdhani,sans-serif', fontSize: 12, fontWeight: 700, padding: '1px 7px', borderRadius: 6, flexShrink: 0 }}>{r.p || r.c}</div>
+                            <div style={{ flex: 1, minWidth: 0, fontSize: 11, color: 'var(--mute)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{r.n}</div>
                           </div>
-                          <div style={{ fontSize: 10, color: 'var(--mute)' }}>{data.types[u.ty] || r.y}{data.ac[u.ty] ? ' · ❄ AC' : ''}{r.p ? ` · ${r.c}` : ''}</div>
-                        </div>
-                        <div style={{ textAlign: 'right' as const, flexShrink: 0 }}>
-                          {lb && <div style={{ background: '#2E9E5B', color: 'white', fontSize: 10, fontWeight: 700, padding: '2px 8px', borderRadius: 20, marginBottom: 3 }}>● LIVE</div>}
-                          <div style={{ fontFamily: 'Rajdhani,sans-serif', fontSize: 15, fontWeight: 700, color: lb ? '#146B3A' : 'var(--blue)' }}>{countdown(u.wait)}</div>
-                        </div>
-                      </button>
-                    )
-                  })}
-                </div>
-              </>
-            )}
+                        )
+                      })}
+                    </div>
+                  )}
+                </>
+              )
+            })()}
           </div>
         )}
 
@@ -287,23 +361,23 @@ export default function Timetable() {
             {list.length > 0 && (
               <>
                 <div style={{ padding: '12px 14px 6px', fontSize: 12, fontWeight: 600, color: 'var(--mute)', textTransform: 'uppercase' as const, letterSpacing: 0.4 }}>
-                  {pairOn ? `${list.length} route${list.length === 1 ? '' : 's'} from ${fromLabel} to ${toLabel}` : search || typeFilter !== 'all' ? `${list.length} routes found` : 'Tap a route to view schedule'}
+                  {pairOn ? `Whole-day timetable · ${list.length} route${list.length === 1 ? '' : 's'} · tap a route` : search || typeFilter !== 'all' ? `${list.length} routes found` : 'Tap a route to view schedule'}
                 </div>
-                <div style={{ margin: '0 14px 8px', fontSize: 12, fontWeight: 700, color: shownLive ? 'var(--blue)' : 'var(--mute)' }}>
+                <div style={{ margin: '0 14px 8px', fontSize: 12, fontWeight: 700, color: shownLive ? 'var(--blue)' : 'var(--mute)', display: pairOn ? 'none' : undefined }}>
                   ● {shownLive} live bus{shownLive === 1 ? '' : 'es'} on {shownLiveRoutes} route{shownLiveRoutes === 1 ? '' : 's'} right now
                 </div>
                 <div style={{ padding: '0 14px', display: 'flex', flexDirection: 'column', gap: 8 }}>
                   {list.map(([id, r], i) => (
                     <div key={id}>
-                    {i > 0 && !liveCount[id] && liveCount[list[i - 1][0]] > 0 && (
+                    {i > 0 && !lc[id] && lc[list[i - 1][0]] > 0 && (
                       <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--mute)', textTransform: 'uppercase' as const, letterSpacing: 0.4, margin: '8px 2px 8px' }}>No live buses</div>
                     )}
                     <button onClick={() => openRoute(id)}
-                      style={{ background: liveCount[id] ? '#E7F6EC' : 'white', borderRadius: 12, padding: '12px 14px', boxShadow: 'var(--shadow)', border: liveCount[id] ? '1.5px solid #34A265' : '1.5px solid #EEF2F8', cursor: 'pointer', textAlign: 'left' as const, width: '100%', display: 'flex', alignItems: 'center', gap: 12 }}>
+                      style={{ background: lc[id] ? '#E7F6EC' : 'white', borderRadius: 12, padding: '12px 14px', boxShadow: 'var(--shadow)', border: lc[id] ? '1.5px solid #34A265' : '1.5px solid #EEF2F8', cursor: 'pointer', textAlign: 'left' as const, width: '100%', display: 'flex', alignItems: 'center', gap: 12 }}>
                       <div style={{ background: 'var(--blue)', color: 'white', fontFamily: 'Rajdhani,sans-serif', fontSize: 14, fontWeight: 700, padding: '3px 10px', borderRadius: 8, minWidth: 52, textAlign: 'center' as const, flexShrink: 0 }}>{r.p || r.c}</div>
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{r.n}</div>
-                        <div style={{ fontSize: 11, color: 'var(--mute)', marginTop: 2 }}>{r.p ? `${r.c} · ` : ''}{r.y ? `${r.y} · ` : ''}{tripsPerDay(r)} trips/day{liveCount[id] ? <span style={{ color: '#146B3A', fontWeight: 700 }}> · ● {liveCount[id]} live</span> : null}</div>
+                        <div style={{ fontSize: 11, color: 'var(--mute)', marginTop: 2 }}>{r.p ? `${r.c} · ` : ''}{r.y ? `${r.y} · ` : ''}{pairOn ? (pairTrips[id] || 0) : tripsPerDay(r)} trips/day{lc[id] ? <span style={{ color: '#146B3A', fontWeight: 700 }}> · ● {lc[id]} live</span> : null}</div>
                       </div>
                       <span style={{ fontSize: 16, color: 'var(--blue)' }}>›</span>
                     </button>
