@@ -204,6 +204,9 @@ export default function LiveMapPage() {
                       {(passed || here) && arrivals[idx] != null && (
                         <div style={{ fontSize: 11, fontWeight: 600, color: here ? 'var(--blue)' : 'var(--mute)', flexShrink: 0 }}>{clock(arrivals[idx] as number)}</div>
                       )}
+                      {here && arrivals[idx] == null && selBus && (
+                        <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--blue)', flexShrink: 0 }}>as of {clock(new Date(selBus.feed_ts).getTime())}</div>
+                      )}
                     </div>
                   </div>
                 )
