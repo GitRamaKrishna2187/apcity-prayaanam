@@ -195,14 +195,23 @@ function bearingAt(pts: [number, number][], lat: number, lon: number): { bearing
   return { bearing: (bearing + 360) % 360, d: best }
 }
 
-export interface BusLeg { leg: 'ahead' | 'passed'; away: number }   // away: metres until the "from" stop (ahead) or since it (passed)
+export interface BusLeg { leg: 'ahead' | 'passed'; away: number; mins: number }   // away: metres until the "from" stop (ahead) or since it (passed); mins: the same as an estimated time
+/** Average speed (km/h) of a route variant from its schedule offsets; 20 when unknown. */
+function avgKmph(sh: GShape): number {
+  const o = sh.o
+  if (!o || o.length < 2 || !o[o.length - 1]) return 20
+  const last = sh.s[sh.s.length - 1]
+  const len = alongShape(sh.p, last[1], last[2]).along
+  const v = len / 1000 / (o[o.length - 1] / 60)
+  return Math.max(12, Math.min(60, v || 20))
+}
 /**
  * Is this live bus travelling `from` → `to`, and has it already gone past `from`?
  * null = the bus is going the other way (or is not on any matching variant), so it is not for this journey.
  */
 export function classifyBus(
   f: ShapeFile, matches: StopMatch[],
-  bus: { trip_id?: string | null; lat: number; lon: number; heading?: number | null },
+  bus: { trip_id?: string | null; lat: number; lon: number; heading?: number | null; feed_ts?: string },
 ): BusLeg | null {
   let use: StopMatch | null = null
   const tripKey = bus.trip_id ? f.trips[bus.trip_id] : undefined
@@ -226,8 +235,15 @@ export function classifyBus(
   const fs = use.shape.s[use.fi]
   const busAlong = alongShape(use.shape.p, bus.lat, bus.lon).along
   const fromAlong = alongShape(use.shape.p, fs[1], fs[2]).along
+  // trip finished: the bus is at (or past) the last stop of its route
+  const ls = use.shape.s[use.shape.s.length - 1]
+  if (busAlong >= alongShape(use.shape.p, ls[1], ls[2]).along - 150) return null
+  const mps = (avgKmph(use.shape) * 1000) / 3600
+  const age = bus.feed_ts ? Math.max(0, (Date.now() - new Date(bus.feed_ts).getTime()) / 1000) : 0   // the report itself is a little old
   const diff = fromAlong - busAlong
-  return diff >= -150 ? { leg: 'ahead', away: Math.max(0, diff) } : { leg: 'passed', away: -diff }
+  return diff >= -150
+    ? { leg: 'ahead', away: Math.max(0, diff), mins: Math.max(0, Math.round((diff - age * mps) / mps / 60)) }
+    : { leg: 'passed', away: -diff, mins: Math.round((-diff / mps + age) / 60) }
 }
 
 

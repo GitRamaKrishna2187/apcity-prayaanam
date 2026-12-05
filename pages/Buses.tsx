@@ -20,6 +20,7 @@ interface BusRow {
   delay_mins: number
   last_gps_update: string
   track_state?: string   // live | last_seen — set for real feed buses only
+  mins?: number
   leg?: 'ahead' | 'passed'   // from→to search: yet to reach / already past the "from" stop
   away?: number              // metres to (ahead) or since (passed) the "from" stop
 }
@@ -69,6 +70,8 @@ function minsToHHMM(mins: number) {
 }
 
 // Current IST time in minutes since midnight
+const UPCOMING_WINDOW_MIN = 60   // from→to search: scheduled buses are shown only if they reach the stop within this many minutes
+const PASSED_KEEP_MIN = 10       // …and a live bus that has already passed the stop stays on the list for this long
 function fmtClock(m: number): string {
   const h = Math.floor(m / 60) % 24, mm = m % 60
   return `${h % 12 || 12}:${String(mm).padStart(2, '0')} ${h >= 12 ? 'PM' : 'AM'}`
@@ -350,20 +353,21 @@ export default function Buses() {
             if (sf && fromParam && toParam && allMatches.length) {
               const tt = await loadTimetable()
               if (tt) {
-                const list = upcomingAtStop(sf, tt, allMatches, nowISTMins())
+                const list = upcomingAtStop(sf, tt, allMatches, nowISTMins(), UPCOMING_WINDOW_MIN)
                 for (const u of list) { const a = (nextByRoute[u.rid] ||= []); if (a.length < 3) a.push(u) }
                 const m0 = allMatches[0]
                 schedOut = { list, tt, from: m0.shape.s[m0.fi][0], to: m0.shape.s[m0.ti][0] }
               }
             }
-            const legOf: Record<string, { leg: 'ahead' | 'passed'; away: number }> = {}
+            const legOf: Record<string, { leg: 'ahead' | 'passed'; away: number; mins: number }> = {}
             const byRoute: Record<string, typeof all> = {}
             for (const b of all) {
               if (!b.route_id || !vz.has(b.route_id)) continue
               if (sf && fromParam && toParam) {
                 const ms = matchesByRoute[b.route_id]
                 const c = ms ? classifyBus(sf, ms, b) : null
-                if (!c) continue
+                if (!c) continue                                          // other direction, or trip already finished
+                if (c.leg === 'passed' && c.mins > PASSED_KEEP_MIN) continue   // passed the stop long ago: not useful any more
                 legOf[b.registration] = c
               }
               ;(byRoute[b.route_id] ||= []).push(b)
@@ -372,6 +376,7 @@ export default function Buses() {
             const feedGroups: RouteGroup[] = []
             for (const rid of vz) {
               if (feedRids && !feedRids.has(rid)) continue   // stop search: only routes that serve from -> to
+              if (fromParam && toParam && !(byRoute[rid]?.length) && !nextByRoute[rid]?.length) continue   // nothing live and nothing due within the hour
               const info = routeInfo(sf, rid) || gtfsLabel(rid)
               const pubNo = 'num' in info ? (info as { num: string }).num : info.code
               if (routeParam && !info.code.toUpperCase().includes(routeParam.toUpperCase()) && !pubNo.toUpperCase().includes(routeParam.toUpperCase())) continue   // route-number search (public number or reclaim code)
@@ -394,7 +399,7 @@ export default function Buses() {
                   id: b.id, registration: b.registration, route_no: info.code, status: 'running', current_stop_index: 0,
                   seats_occupied: 0, departure_time: '', arrival_time: '', delay_mins: 0, last_gps_update: b.feed_ts,
                   track_state: b.track_state, lat: b.lat, lon: b.lon,
-                  leg: legOf[b.registration]?.leg, away: legOf[b.registration]?.away,
+                  leg: legOf[b.registration]?.leg, away: legOf[b.registration]?.away, mins: legOf[b.registration]?.mins,
                 })),
               })
             }
@@ -559,11 +564,13 @@ export default function Buses() {
         {loading && <div style={{ textAlign: 'center', padding: 40, color: 'var(--mute)', fontSize: 14 }}>Loading buses...</div>}
 
         {/* from→to search with no live bus approaching "from": the timetable's next buses at that stop */}
-        {!loading && rtOn && fromParam && toParam && sched && sched.list.length > 0 && !groups.some(g => (g.nAhead || 0) > 0) && (
+        {!loading && rtOn && fromParam && toParam && sched && !groups.some(g => (g.nAhead || 0) > 0) && (
           <div style={{ margin: '0 14px 12px', background: 'white', borderRadius: 12, padding: '12px 14px', boxShadow: 'var(--shadow)', border: '1.5px solid #DCE6F7' }}>
             <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text)' }}>No live bus is approaching {sched.from} right now</div>
-            <div style={{ fontSize: 11, color: 'var(--mute)', margin: '2px 0 8px' }}>Next scheduled buses at {sched.from} → {sched.to} · times are estimated from the timetable</div>
-            {sched.list.slice(0, 5).map(u => {
+            <div style={{ fontSize: 11, color: 'var(--mute)', margin: '2px 0 8px' }}>
+              {sched.list.length > 0 ? `Scheduled to reach ${sched.from} in the next hour · times are estimated from the timetable` : `No bus is scheduled to reach ${sched.from} in the next hour. Please check again a little later.`}
+            </div>
+            {sched.list.slice(0, 6).map(u => {
               const r = sched.tt.routes[u.rid]
               return (
                 <div key={u.tid} onClick={() => nav(`/map?route=${encodeURIComponent(u.rid)}`)} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 0', borderTop: '1px solid #F0F4FA', cursor: 'pointer' }}>
@@ -576,7 +583,6 @@ export default function Buses() {
                 </div>
               )
             })}
-            <button onClick={() => nav(`/timetable?from=${encodeURIComponent(fromParam)}&to=${encodeURIComponent(toParam)}`)} style={{ marginTop: 6, width: '100%', padding: '8px 0', background: 'var(--light)', color: 'var(--blue)', border: 'none', borderRadius: 8, fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>⏰ Full timetable</button>
           </div>
         )}
 
@@ -674,7 +680,7 @@ export default function Buses() {
                     {open && group.buses.map((bus, idx) => (
                       <div key={bus.id} style={{ padding: '7px 14px', background: idx % 2 === 0 ? 'white' : 'var(--gray)', display: 'flex', gap: 8, borderTop: '1px solid #F0F4FA' }}>
                         <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text)', minWidth: 100 }}>{bus.registration}</div>
-                        {bus.leg && <div style={{ fontSize: 11, fontWeight: 600, color: bus.leg === 'ahead' ? '#146B3A' : '#5B6572' }}>{bus.leg === 'ahead' ? `yet to reach · ${km(bus.away || 0)} away` : `passed · ${km(bus.away || 0)} ago`}</div>}
+                        {bus.leg && <div style={{ fontSize: 11, fontWeight: 600, color: bus.leg === 'ahead' ? '#146B3A' : '#5B6572' }}>{bus.leg === 'ahead' ? `yet to reach · ${km(bus.away || 0)} away · ~${bus.mins ?? 0} min` : `passed · ${km(bus.away || 0)} ago · ~${bus.mins ?? 0} min ago`}</div>}
                         
                       </div>
                     ))}
