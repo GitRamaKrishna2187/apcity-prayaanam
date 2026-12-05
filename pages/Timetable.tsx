@@ -37,6 +37,7 @@ export default function Timetable() {
   const [data, setData]       = useState<TT | null>(null)
   const [failed, setFailed]   = useState(false)
   const [search, setSearch]   = useState('')
+  const [typeFilter, setTypeFilter] = useState('all')
   const [selId, setSelId]     = useState('')
   const [dirIdx, setDirIdx]   = useState(0)
   const [tick, setTick]       = useState(0)
@@ -44,7 +45,7 @@ export default function Timetable() {
 
   useEffect(() => {
     if (!city) return
-    setData(null); setFailed(false); setSelId(''); setSearch('')
+    setData(null); setFailed(false); setSelId(''); setSearch(''); setTypeFilter('all')
     fetch(`/data/${city.id}/timetable.json`).then(r => (r.ok ? r.json() : Promise.reject())).then(setData).catch(() => setFailed(true))
   }, [city?.id])
   useEffect(() => {
@@ -81,15 +82,26 @@ export default function Timetable() {
   const openBus = (reg: string) => nav(`/map?route=${encodeURIComponent(selId)}&bus=${encodeURIComponent(reg)}`)
 
   const totalLive = useMemo(() => Object.values(liveCount).reduce((a, b) => a + b, 0), [liveCount])
-  const liveRoutes = Object.keys(liveCount).length
   const list = useMemo(() => {
     if (!data) return []
     const q = search.trim().toLowerCase()
     return Object.entries(data.routes)
+      .filter(([, r]) => typeFilter === 'all' || r.y === typeFilter)
       .filter(([, r]) => !q || r.c.toLowerCase().includes(q) || r.n.toLowerCase().includes(q) || r.s.toLowerCase().includes(q))
       // routes with live buses first (most live buses on top), then the rest in route-number order
       .sort((a, b) => (liveCount[b[0]] || 0) - (liveCount[a[0]] || 0) || natural(a[1].c, b[1].c))
-  }, [data, search, liveCount])
+  }, [data, search, liveCount, typeFilter])
+  // bus types in this city: routes per type, and how many of them have live buses
+  const typeOptions = useMemo(() => {
+    const m: Record<string, { n: number; live: number }> = {}
+    for (const [id, r] of Object.entries(data?.routes || {})) {
+      const o = (m[r.y || 'Other'] ||= { n: 0, live: 0 })
+      o.n++; if (liveCount[id]) o.live++
+    }
+    return Object.entries(m).sort((a, b) => b[1].live - a[1].live || b[1].n - a[1].n)
+  }, [data, liveCount])
+  const shownLive = useMemo(() => list.reduce((a, [id]) => a + (liveCount[id] || 0), 0), [list, liveCount])
+  const shownLiveRoutes = useMemo(() => list.filter(([id]) => liveCount[id]).length, [list, liveCount])
 
   const sel = data && selId ? data.routes[selId] : null
   const dir = sel ? sel.d[Math.min(dirIdx, sel.d.length - 1)] : null
@@ -120,6 +132,16 @@ export default function Timetable() {
           style={{ width: '100%', padding: '11px 14px', outline: 'none', boxSizing: 'border-box' as const }} />
       </div>
 
+      {data && !sel && (
+        <div style={{ padding: '10px 14px 0' }}>
+          <select value={typeFilter} onChange={e => setTypeFilter(e.target.value)} aria-label="Bus type"
+            style={{ width: '100%', padding: '10px 14px', border: '1.5px solid #E2E8F0', borderRadius: 10, fontSize: 13, fontWeight: 500, color: 'var(--text)', background: 'white', cursor: 'pointer', appearance: 'auto', boxShadow: 'var(--shadow)' }}>
+            <option value="all">🚌 All Bus Types ({Object.keys(data.routes).length})</option>
+            {typeOptions.map(([ft, o]) => <option key={ft} value={ft}>{ft} ({o.n}{o.live ? ` · ${o.live} live` : ''})</option>)}
+          </select>
+        </div>
+      )}
+
       <div className="scrollable" style={{ maxHeight: 'calc(100dvh - 150px)' }}>
         {failed && <div style={{ textAlign: 'center', padding: 40, color: 'var(--mute)' }}>Timetable could not be loaded. Please try again.</div>}
         {!data && !failed && <div style={{ textAlign: 'center', padding: 40, color: 'var(--mute)' }}>Loading timetable...</div>}
@@ -130,16 +152,16 @@ export default function Timetable() {
             {list.length === 0 && (
               <div style={{ textAlign: 'center', padding: 40 }}>
                 <div style={{ fontSize: 32, marginBottom: 8 }}>🔍</div>
-                <div style={{ fontSize: 14, color: 'var(--mute)' }}>No routes found for "{search}"</div>
+                <div style={{ fontSize: 14, color: 'var(--mute)' }}>No routes found{search ? ` for "${search}"` : ''}</div>
               </div>
             )}
             {list.length > 0 && (
               <>
                 <div style={{ padding: '12px 14px 6px', fontSize: 12, fontWeight: 600, color: 'var(--mute)', textTransform: 'uppercase' as const, letterSpacing: 0.4 }}>
-                  {search ? `${list.length} routes found` : 'Tap a route to view schedule'}
+                  {search || typeFilter !== 'all' ? `${list.length} routes found` : 'Tap a route to view schedule'}
                 </div>
-                <div style={{ margin: '0 14px 8px', fontSize: 12, fontWeight: 700, color: totalLive ? 'var(--blue)' : 'var(--mute)' }}>
-                  ● {totalLive} live bus{totalLive === 1 ? '' : 'es'} on {liveRoutes} route{liveRoutes === 1 ? '' : 's'} right now
+                <div style={{ margin: '0 14px 8px', fontSize: 12, fontWeight: 700, color: shownLive ? 'var(--blue)' : 'var(--mute)' }}>
+                  ● {shownLive} live bus{shownLive === 1 ? '' : 'es'} on {shownLiveRoutes} route{shownLiveRoutes === 1 ? '' : 's'} right now
                 </div>
                 <div style={{ padding: '0 14px', display: 'flex', flexDirection: 'column', gap: 8 }}>
                   {list.map(([id, r], i) => (
