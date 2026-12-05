@@ -172,6 +172,7 @@ export interface AnyLiveBus {
   registration: string
   lat: number
   lon: number
+  heading?: number | null
   speed_kmph: number | null
   feed_ts: string
   route_id: string | null
@@ -188,7 +189,7 @@ export async function fetchAllLive(cfg: RtConfig, maxAgeS?: number): Promise<Any
   const cutoff = new Date(Date.now() - maxAge * 1000).toISOString()
   const { data, error } = await supabase
     .from('rt_vehicle_latest')
-    .select('registration,lat,lon,speed_kmph,feed_ts,route_id,trip_id,depot')
+    .select('registration,lat,lon,heading,speed_kmph,feed_ts,route_id,trip_id,depot')
     .gte('feed_ts', cutoff)
     .order('feed_ts', { ascending: false })
     .limit(1000)
@@ -199,7 +200,7 @@ export async function fetchAllLive(cfg: RtConfig, maxAgeS?: number): Promise<Any
     const age = (now - new Date(r.feed_ts).getTime()) / 1000
     if (age >= (maxAgeS ?? cfg.offlineAfterS)) continue
     out.push({
-      id: r.registration, registration: r.registration, lat: r.lat, lon: r.lon,
+      id: r.registration, registration: r.registration, lat: r.lat, lon: r.lon, heading: r.heading,
       speed_kmph: r.speed_kmph, feed_ts: r.feed_ts, route_id: r.route_id, trip_id: r.trip_id, depot: r.depot,
       track_state: age < cfg.staleAfterS ? 'live' : 'last_seen',
     })

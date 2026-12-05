@@ -21,6 +21,8 @@ export default function LiveMapPage() {
   const [params] = useSearchParams()
   const routeId = params.get('route') || ''   // gtfs route_id: focus one feed route
   const busParam = params.get('bus') || ''    // registration to open first
+  const busesParam = params.get('buses') || ''  // only these registrations (the buses of a from→to / route search)
+  const onlyBuses = useMemo(() => (busesParam ? new Set(busesParam.split(',').filter(Boolean)) : null), [busesParam])
   const [cfg, setCfg] = useState<RtConfig | null>(null)
   const [buses, setBuses] = useState<AnyLiveBus[]>([])
   const [toApp, setToApp] = useState<Record<string, string>>({})
@@ -43,7 +45,7 @@ export default function LiveMapPage() {
   useEffect(() => { const iv = setInterval(load, 15000); return () => clearInterval(iv) }, [load])
 
   // city map: only buses inside the selected city's area; a focused route shows all its buses
-  const shown = useMemo(() => (routeId ? buses.filter(b => (b.route_id || 'none') === routeId) : buses.filter(b => inCity(b.lat, b.lon))), [routeId, buses, city?.id])
+  const shown = useMemo(() => (routeId ? buses.filter(b => (b.route_id || 'none') === routeId) : onlyBuses ? buses.filter(b => onlyBuses.has(b.registration)) : buses.filter(b => inCity(b.lat, b.lon))), [routeId, buses, city?.id, onlyBuses])
   // in route mode, open the most recently updated bus straight away
   useEffect(() => {
     if (routeId && !sel && shown.length > 0) {
@@ -101,7 +103,7 @@ export default function LiveMapPage() {
       <StatusBar />
       <div style={{ background: 'var(--blue)', padding: '8px 14px 12px', display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
         <button onClick={() => nav(-1)} style={{ width: 32, height: 32, borderRadius: '50%', background: 'rgba(255,255,255,0.15)', border: 'none', color: 'white', fontSize: 16, cursor: 'pointer' }}>←</button>
-        <div style={{ flex: 1, fontFamily: 'Rajdhani,sans-serif', fontSize: 18, fontWeight: 700, color: 'white' }}>🗺️ {titleInfo ? `${titleInfo.code} ${titleInfo.name}` : `${t('mapTitle')}${city ? ' · ' + cityName(city, lang) : ''}`}</div>
+        <div style={{ flex: 1, fontFamily: 'Rajdhani,sans-serif', fontSize: 18, fontWeight: 700, color: 'white' }}>🗺️ {titleInfo ? `${titleInfo.code} ${titleInfo.name}` : onlyBuses ? `${t('mapTitle')} · ${lang === 'te' ? 'శోధన బస్సులు' : lang === 'hi' ? 'खोजी गई बसें' : 'searched buses'}` : `${t('mapTitle')}${city ? ' · ' + cityName(city, lang) : ''}`}</div>
         {cfg?.enabled && (
           <div style={{ background: 'rgba(255,255,255,0.14)', borderRadius: 20, padding: '4px 10px', fontSize: 11, fontWeight: 600, color: 'white', display: 'flex', alignItems: 'center', gap: 5 }}>
             ● {shown.length} {t('liveCount')}
@@ -111,7 +113,7 @@ export default function LiveMapPage() {
 
       <div style={{ flex: 1, position: 'relative', minHeight: 0 }}>
         {cfg?.enabled !== false ? (
-          <LiveMap fitKey={routeId ? `route:${routeId}:${shape ? "g" : "s"}` : `citywide:${city?.id}`} stops={shapeStops} path={shape?.p} buses={mapBuses} selectedId={sel} onSelect={setSel} />
+          <LiveMap fitKey={routeId ? `route:${routeId}:${shape ? "g" : "s"}` : `citywide:${city?.id}:${busesParam}`} stops={shapeStops} path={shape?.p} buses={mapBuses} selectedId={sel} onSelect={setSel} />
         ) : (
           <div style={{ padding: 30, textAlign: 'center', color: 'var(--mute)', fontSize: 14 }}>{t('trackingOff')}</div>
         )}

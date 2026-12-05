@@ -11,12 +11,14 @@ export interface City {
   lon: number
   bounds: { south: number; north: number; west: number; east: number }
   zoom: number
+  state?: boolean       // the whole-state option
 }
 
 // A route belongs to a city when at least one of its stops is inside the city box (same rule as findmybus.live).
 const box = (lat: number, lon: number, ext: number) => ({ south: lat - ext, north: lat + ext, west: lon - ext * 1.15, east: lon + ext * 1.15 })
 
 export const CITIES: City[] = [
+  { id: 'andhra-pradesh', name: 'Andhra Pradesh', te: 'ఆంధ్రప్రదేశ్', hi: 'आंध्र प्रदेश', lat: 15.9, lon: 79.7, zoom: 7, state: true, bounds: { south: 12.6, north: 19.95, west: 76.7, east: 84.8 } },
   { id: 'visakhapatnam', name: 'Visakhapatnam', te: 'విశాఖపట్నం', hi: 'विशाखापत्तनम', lat: 17.7231, lon: 83.3012, zoom: 12, bounds: { south: 17.53, north: 18.01, west: 82.91, east: 83.53 } },
   { id: 'vijayawada', name: 'Vijayawada', te: 'విజయవాడ', hi: 'विजयवाड़ा', lat: 16.51, lon: 80.63, zoom: 12, bounds: box(16.51, 80.63, 0.14) },
   { id: 'guntur', name: 'Guntur', te: 'గుంటూరు', hi: 'गुंटूर', lat: 16.31, lon: 80.44, zoom: 12, bounds: box(16.31, 80.44, 0.12) },
@@ -56,6 +58,11 @@ export function useCity(): City | null {
   return CITIES.find(c => c.id === id) || null
 }
 export function cityName(c: City, lang: string) { return lang === 'te' ? c.te : lang === 'hi' ? c.hi : c.name }
+/** Text for the dropdown: cities by name, the state option as "Whole State · Andhra Pradesh". */
+export function cityOption(c: City, lang: string) {
+  const n = cityName(c, lang)
+  return c.state ? `🌐 ${lang === 'te' ? 'రాష్ట్రం మొత్తం' : lang === 'hi' ? 'पूरा राज्य' : 'Whole State'} · ${n}` : n
+}
 export function inCityBounds(c: City, lat: number, lon: number) {
   const b = c.bounds
   return lat >= b.south && lat <= b.north && lon >= b.west && lon <= b.east

@@ -170,11 +170,11 @@ export default function Timetable() {
                       <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--mute)', textTransform: 'uppercase' as const, letterSpacing: 0.4, margin: '8px 2px 8px' }}>No live buses</div>
                     )}
                     <button onClick={() => { setSelId(id); setDirIdx(0) }}
-                      style={{ background: 'white', borderRadius: 12, padding: '12px 14px', boxShadow: 'var(--shadow)', border: '1.5px solid #EEF2F8', cursor: 'pointer', textAlign: 'left' as const, width: '100%', display: 'flex', alignItems: 'center', gap: 12 }}>
+                      style={{ background: liveCount[id] ? '#E7F6EC' : 'white', borderRadius: 12, padding: '12px 14px', boxShadow: 'var(--shadow)', border: liveCount[id] ? '1.5px solid #34A265' : '1.5px solid #EEF2F8', cursor: 'pointer', textAlign: 'left' as const, width: '100%', display: 'flex', alignItems: 'center', gap: 12 }}>
                       <div style={{ background: 'var(--blue)', color: 'white', fontFamily: 'Rajdhani,sans-serif', fontSize: 14, fontWeight: 700, padding: '3px 10px', borderRadius: 8, minWidth: 52, textAlign: 'center' as const, flexShrink: 0 }}>{r.c}</div>
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{r.n}</div>
-                        <div style={{ fontSize: 11, color: 'var(--mute)', marginTop: 2 }}>{r.y ? `${r.y} · ` : ''}{tripsPerDay(r)} trips/day{liveCount[id] ? <span style={{ color: 'var(--blue)', fontWeight: 700 }}> · ● {liveCount[id]} live</span> : null}</div>
+                        <div style={{ fontSize: 11, color: 'var(--mute)', marginTop: 2 }}>{r.y ? `${r.y} · ` : ''}{tripsPerDay(r)} trips/day{liveCount[id] ? <span style={{ color: '#146B3A', fontWeight: 700 }}> · ● {liveCount[id]} live</span> : null}</div>
                       </div>
                       <span style={{ fontSize: 16, color: 'var(--blue)' }}>›</span>
                     </button>
@@ -282,13 +282,13 @@ export default function Timetable() {
                     )}
                     <div onClick={lb ? () => openBus(lb.registration) : undefined} style={{
                       cursor: lb ? 'pointer' : 'default',
-                      background: running ? '#E3EEFF' : isN ? '#EFF6FF' : departed ? '#F8F8F8' : 'white',
+                      background: running ? '#E7F6EC' : isN ? '#EFF6FF' : departed ? '#F8F8F8' : 'white',
                       borderRadius: 10, padding: '10px 14px', boxShadow: departed ? 'none' : 'var(--shadow)',
-                      border: running ? '1.5px solid var(--blue)' : isN ? '1.5px solid var(--blue)' : departed ? '1px solid #F0F0F0' : '1.5px solid #EEF2F8',
+                      border: running ? '1.5px solid #34A265' : isN ? '1.5px solid var(--blue)' : departed ? '1px solid #F0F0F0' : '1.5px solid #EEF2F8',
                       display: 'flex', alignItems: 'center', gap: 12, opacity: departed ? 0.55 : 1,
                     }}>
                       <div style={{ minWidth: 70, textAlign: 'center' as const }}>
-                        <div style={{ fontFamily: 'Rajdhani,sans-serif', fontSize: 20, fontWeight: departed ? 400 : 700, color: running ? 'var(--blue)' : isN ? 'var(--blue)' : departed ? 'var(--mute)' : 'var(--text)' }}>{fmt(dep)}</div>
+                        <div style={{ fontFamily: 'Rajdhani,sans-serif', fontSize: 20, fontWeight: departed ? 400 : 700, color: running ? '#146B3A' : isN ? 'var(--blue)' : departed ? 'var(--mute)' : 'var(--text)' }}>{fmt(dep)}</div>
                         <div style={{ fontSize: 10, color: 'var(--mute)' }}>→ {fmt(arr)}</div>
                       </div>
                       <div style={{ flex: 1 }}>
@@ -299,7 +299,7 @@ export default function Timetable() {
                       </div>
                       <div style={{ textAlign: 'right' as const, flexShrink: 0 }}>
                         {running ? (
-                          <div style={{ background: 'var(--blue)', color: 'white', fontSize: 10, fontWeight: 700, padding: '3px 8px', borderRadius: 20 }}>● LIVE ›</div>
+                          <div style={{ background: '#2E9E5B', color: 'white', fontSize: 10, fontWeight: 700, padding: '3px 8px', borderRadius: 20 }}>● LIVE ›</div>
                         ) : lb ? (
                           <div style={{ fontSize: 10, color: 'var(--mute)', fontWeight: 700 }}>Seen earlier ›</div>
                         ) : inProg ? (

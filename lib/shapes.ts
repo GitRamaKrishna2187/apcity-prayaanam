@@ -18,7 +18,7 @@ interface RawShapeFile extends Omit<ShapeFile, 'shapes'> {
   stops?: Record<string, [string, number, number]>
   shapes: Record<string, { r: string; h: string; p: string | [number, number][]; s: (string | [string, number, number])[] }>
 }
-function expand(raw: RawShapeFile): ShapeFile {
+export function expand(raw: RawShapeFile): ShapeFile {
   const shapes: Record<string, GShape> = {}
   for (const [id, sh] of Object.entries(raw.shapes)) {
     shapes[id] = {
@@ -156,17 +156,74 @@ export function suggestStops(f: ShapeFile, q: string, limit = 6): FeedStop[] {
 }
 
 /** Feed routes that serve `from` and then `to` (direction-aware, by stop name). */
-export function routesBetween(f: ShapeFile, from: string, to: string): string[] {
+export interface StopMatch { key: string; shape: GShape; fi: number; ti: number }
+/** Every route variant that serves `from` and later `to`, in that direction only. */
+export function matchBetween(f: ShapeFile, from: string, to: string): StopMatch[] {
   const a = squash(from), b = squash(to)
   if (!a || !b) return []
-  const out = new Set<string>()
-  for (const sh of Object.values(f.shapes)) {
+  const out: StopMatch[] = []
+  for (const [key, sh] of Object.entries(f.shapes)) {
     const names = sh.s.map(x => squash(x[0]))
     const i = names.findIndex(n => n.includes(a))
     if (i < 0) continue
-    if (names.findIndex((n, j) => j > i && n.includes(b)) >= 0) out.add(sh.r)
+    const j = names.findIndex((n, k) => k > i && n.includes(b))
+    if (j >= 0) out.push({ key, shape: sh, fi: i, ti: j })
   }
-  return [...out]
+  return out
+}
+export function routesBetween(f: ShapeFile, from: string, to: string): string[] {
+  return [...new Set(matchBetween(f, from, to).map(m => m.shape.r))]
+}
+
+/** Compass bearing (deg) of the polyline at the point nearest to (lat, lon), and that distance in metres. */
+function bearingAt(pts: [number, number][], lat: number, lon: number): { bearing: number; d: number } {
+  const c = Math.cos((lat * Math.PI) / 180)
+  const px = lon * M_LAT * c, py = lat * M_LAT
+  let best = Infinity, bearing = 0
+  for (let i = 0; i < pts.length - 1; i++) {
+    const ax = pts[i][1] * M_LAT * c, ay = pts[i][0] * M_LAT
+    const bx = pts[i + 1][1] * M_LAT * c, by = pts[i + 1][0] * M_LAT
+    const dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy
+    const u = L === 0 ? 0 : Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / L))
+    const d = Math.hypot(px - ax - u * dx, py - ay - u * dy)
+    if (d < best && L > 0) { best = d; bearing = (Math.atan2(dx, dy) * 180) / Math.PI }
+  }
+  return { bearing: (bearing + 360) % 360, d: best }
+}
+
+export interface BusLeg { leg: 'ahead' | 'passed'; away: number }   // away: metres until the "from" stop (ahead) or since it (passed)
+/**
+ * Is this live bus travelling `from` → `to`, and has it already gone past `from`?
+ * null = the bus is going the other way (or is not on any matching variant), so it is not for this journey.
+ */
+export function classifyBus(
+  f: ShapeFile, matches: StopMatch[],
+  bus: { trip_id?: string | null; lat: number; lon: number; heading?: number | null },
+): BusLeg | null {
+  let use: StopMatch | null = null
+  const tripKey = bus.trip_id ? f.trips[bus.trip_id] : undefined
+  if (tripKey) {
+    use = matches.find(m => m.key === tripKey) || null
+    if (!use) return null                              // this trip runs another variant (e.g. the return direction)
+  } else {
+    // trip unknown: the matching variant whose line is next to the bus and runs the way the bus is heading
+    let bd = 300
+    for (const m of matches) {
+      const r = bearingAt(m.shape.p, bus.lat, bus.lon)
+      if (r.d > bd) continue
+      if (bus.heading != null && bus.heading > 0) {
+        const diff = Math.abs(((bus.heading - r.bearing + 540) % 360) - 180)
+        if (diff > 100) continue
+      }
+      bd = r.d; use = m
+    }
+    if (!use) return null
+  }
+  const fs = use.shape.s[use.fi]
+  const busAlong = alongShape(use.shape.p, bus.lat, bus.lon).along
+  const fromAlong = alongShape(use.shape.p, fs[1], fs[2]).along
+  const diff = fromAlong - busAlong
+  return diff >= -150 ? { leg: 'ahead', away: Math.max(0, diff) } : { leg: 'passed', away: -diff }
 }
 
 

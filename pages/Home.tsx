@@ -6,7 +6,7 @@ import type { Language } from '../i18n/LanguageContext'
 import StatusBar from './StatusBar'
 import { getRtConfig } from '../lib/tracking'
 import { loadShapes, suggestStops } from '../lib/shapes'
-import { CITIES, useCity, setCity, cityName } from '../lib/cities'
+import { CITIES, useCity, setCity, cityOption } from '../lib/cities'
 
 interface Stop { stop_name: string; city: string }
 interface Announcement { id: string; message: string; type: string }
@@ -76,7 +76,7 @@ export default function Home() {
 
   // example stops in the placeholder follow the chosen city
   const EXAMPLES: Record<string, [string, string]> = {
-    visakhapatnam: ['RTC Complex', 'Rushikonda'],
+    'andhra-pradesh': ['Visakhapatnam', 'Vijayawada'], visakhapatnam: ['RTC Complex', 'Rushikonda'],
     vijayawada: ['Vijayawada', 'Guntur'],
     guntur: ['Guntur', 'Vijayawada'],
     tirupati: ['Tirupathi', 'Naidupet'],
@@ -169,7 +169,7 @@ export default function Home() {
             <div style={{ fontSize: 12.5, color: 'var(--mute)', textAlign: 'center', lineHeight: 1.5, margin: '6px 0 14px' }}>{pickNote}</div>
             <select className="city-select" value="" onChange={e => pickCity(e.target.value)} aria-label={pickTitle}>
               <option value="" disabled>{pickPlaceholder}</option>
-              {CITIES.map(c => <option key={c.id} value={c.id}>{cityName(c, lang)}</option>)}
+              {CITIES.map(c => <option key={c.id} value={c.id}>{cityOption(c, lang)}</option>)}
             </select>
           </div>
         </div>
@@ -224,7 +224,7 @@ export default function Home() {
         <div className="city-pill">
           <span aria-hidden>📍</span>
           <select className="city-select city-select-compact" value={city.id} onChange={e => pickCity(e.target.value)} aria-label={pickTitle}>
-            {CITIES.map(c => <option key={c.id} value={c.id}>{cityName(c, lang)}</option>)}
+            {CITIES.map(c => <option key={c.id} value={c.id}>{cityOption(c, lang)}</option>)}
           </select>
         </div>
 

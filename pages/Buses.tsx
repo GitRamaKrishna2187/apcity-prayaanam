@@ -6,7 +6,7 @@ import StatusBar from './StatusBar'
 import { getRtConfig, isRouteDisabled, fetchLiveBuses, fetchAllLive, getGtfsToApp, gtfsLabel, getMappedRoutes, RT_ATTRIBUTION_URL } from '../lib/tracking'
 import { useRequireCity } from '../hooks/useRequireCity'
 import { cityName } from '../lib/cities'
-import { loadShapes, routeInfo, routesBetween } from '../lib/shapes'
+import { loadShapes, routeInfo, routesBetween, matchBetween, classifyBus, type StopMatch } from '../lib/shapes'
 
 interface BusRow {
   id: string
@@ -20,9 +20,15 @@ interface BusRow {
   delay_mins: number
   last_gps_update: string
   track_state?: string   // live | last_seen — set for real feed buses only
+  leg?: 'ahead' | 'passed'   // from→to search: yet to reach / already past the "from" stop
+  away?: number              // metres to (ahead) or since (passed) the "from" stop
 }
 
 interface RouteGroup {
+  tone?: 'green' | 'grey' | 'none'   // from→to search: green = a live bus is yet to reach "from", grey = all have passed it
+  near?: number                      // metres until the nearest approaching bus reaches "from"
+  nAhead?: number
+  nPassed?: number
   route_no: string
   route_name: string
   from_stop: string
@@ -260,7 +266,7 @@ export default function Buses() {
 
       // Routes switched off in app_config (e.g. 2047) are hidden everywhere
       matchedRoutes = matchedRoutes.filter(r => !isRouteDisabled(cfg, r.route_no))
-      if (matchedRoutes.length === 0 && !(feedRids && feedRids.size > 0) && !(cfg.enabled && routeParam)) { setGroups([]); setLoading(false); return }
+      if (!cfg.enabled && matchedRoutes.length === 0) { setGroups([]); setLoading(false); return }   // feed on: the list comes from the feed itself
 
       // ── Fetch buses ─────────────────────────────────────────────────────────
       const routeNos = matchedRoutes.map(r => r.route_no)
@@ -320,9 +326,19 @@ export default function Buses() {
           }
 
           {
+            // from→to search: only buses running that way, each marked "yet to reach" or "already passed" the from stop
+            const matchesByRoute: Record<string, StopMatch[]> = {}
+            if (sf && fromParam && toParam) for (const m of matchBetween(sf, fromParam, toParam)) (matchesByRoute[m.shape.r] ||= []).push(m)
+            const legOf: Record<string, { leg: 'ahead' | 'passed'; away: number }> = {}
             const byRoute: Record<string, typeof all> = {}
             for (const b of all) {
               if (!b.route_id || !vz.has(b.route_id)) continue
+              if (sf && fromParam && toParam) {
+                const ms = matchesByRoute[b.route_id]
+                const c = ms ? classifyBus(sf, ms, b) : null
+                if (!c) continue
+                legOf[b.registration] = c
+              }
               ;(byRoute[b.route_id] ||= []).push(b)
             }
             // every Vizag route without an app match: with its live buses, or empty (shown only when searching)
@@ -331,8 +347,16 @@ export default function Buses() {
               if (feedRids && !feedRids.has(rid)) continue   // stop search: only routes that serve from -> to
               const info = routeInfo(sf, rid) || gtfsLabel(rid)
               if (routeParam && !info.code.toUpperCase().includes(routeParam.toUpperCase())) continue   // route-number search
-              const list = (byRoute[rid] || []).sort((a, b) => new Date(b.feed_ts).getTime() - new Date(a.feed_ts).getTime())
+              const list = (byRoute[rid] || []).sort((a, b) => {
+                const la = legOf[a.registration], lb = legOf[b.registration]
+                if (la && lb) return (la.leg === lb.leg ? 0 : la.leg === 'ahead' ? -1 : 1) || (la.away - lb.away)
+                return new Date(b.feed_ts).getTime() - new Date(a.feed_ts).getTime()
+              })
+              const nAhead = list.filter(b => legOf[b.registration]?.leg === 'ahead').length
+              const nPassed = list.filter(b => legOf[b.registration]?.leg === 'passed').length
               feedGroups.push({
+                tone: list.length === 0 ? 'none' : (fromParam && toParam) ? (nAhead > 0 ? 'green' : 'grey') : 'green',
+                nAhead, nPassed, near: list.find(b => legOf[b.registration]?.leg === 'ahead') ? legOf[list.find(b => legOf[b.registration]?.leg === 'ahead')!.registration].away : undefined,
                 route_no: info.code, route_name: info.name, from_stop: info.name, to_stop: '',
                 bus_type: 'city_ordinary', ac: false, depot: list[0]?.depot || '', capacity: 0, fleet_size: list.length,
                 distance_km: 0, duration_mins: 0, feed_id: rid, ftype: sf?.routes[rid]?.[2] || undefined,
@@ -341,12 +365,14 @@ export default function Buses() {
                   id: b.id, registration: b.registration, route_no: info.code, status: 'running', current_stop_index: 0,
                   seats_occupied: 0, departure_time: '', arrival_time: '', delay_mins: 0, last_gps_update: b.feed_ts,
                   track_state: b.track_state, lat: b.lat, lon: b.lon,
+                  leg: legOf[b.registration]?.leg, away: legOf[b.registration]?.away,
                 })),
               })
             }
             // The list shows the reclaim.city route numbers only (old app numbers are not shown)
             const fresh = (g: RouteGroup) => g.buses[0]?.last_gps_update ? new Date(g.buses[0].last_gps_update as string).getTime() : 0
-            feedGroups.sort((a, b) => fresh(b) - fresh(a) || a.route_no.localeCompare(b.route_no, undefined, { numeric: true }))
+            const rank = (g: RouteGroup) => (g.tone === 'green' ? 0 : g.tone === 'grey' ? 1 : 2)
+            feedGroups.sort((a, b) => rank(a) - rank(b) || ((a.near ?? 1e9) - (b.near ?? 1e9)) || fresh(b) - fresh(a) || a.route_no.localeCompare(b.route_no, undefined, { numeric: true }))
             grouped.splice(0, grouped.length, ...feedGroups)
           }
         } catch (e) { console.error(e) }
@@ -469,13 +495,22 @@ export default function Buses() {
         </div>
       )}
 
-      {rtOn && (
-        <div style={{ padding: '10px 14px 0' }}>
-          <button onClick={() => nav('/map')} style={{ width: '100%', padding: '11px 14px', borderRadius: 10, border: 'none', background: 'var(--blue)', color: 'white', fontSize: 13, fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, boxShadow: 'var(--shadow)' }}>
-            🗺️ {t('liveMap')}
-          </button>
-        </div>
-      )}
+      {rtOn && (() => {
+        // searching (from→to, route number, bus type) -> the map of just those buses; otherwise the whole city / state
+        const scoped = !!(fromParam && toParam) || !!routeParam || !!routeSearch.trim() || typeFilter !== 'all'
+        const regs = filtered.flatMap(g => g.buses.map(b => b.registration))
+        const cn = city ? cityName(city, lang) : ''
+        const label = scoped
+          ? (lang === 'te' ? `ఈ బస్సుల లైవ్ మ్యాప్ (${regs.length})` : lang === 'hi' ? `इन बसों का लाइव मैप (${regs.length})` : `Live map of these buses (${regs.length})`)
+          : (lang === 'te' ? `${cn} ${t('liveMap')}` : lang === 'hi' ? `${cn} का ${t('liveMap')}` : `Live map of ${cn}`)
+        return (
+          <div style={{ padding: '10px 14px 0' }}>
+            <button onClick={() => nav(scoped ? `/map?buses=${regs.length ? regs.map(encodeURIComponent).join(',') : 'none'}` : '/map')} style={{ width: '100%', padding: '11px 14px', borderRadius: 10, border: 'none', background: 'var(--blue)', color: 'white', fontSize: 13, fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, boxShadow: 'var(--shadow)' }}>
+              🗺️ {label}
+            </button>
+          </div>
+        )
+      })()}
 
       <div style={{ padding: '10px 14px 0' }}>
         <select value={typeFilter} onChange={e => setTypeFilter(e.target.value)} style={{ width: '100%', padding: '10px 14px', border: '1.5px solid #E2E8F0', borderRadius: 10, fontSize: 13, fontWeight: 500, color: 'var(--text)', background: 'white', cursor: 'pointer', appearance: 'auto', boxShadow: 'var(--shadow)' }}>
@@ -543,8 +578,19 @@ export default function Buses() {
             const gKey = `feed:${group.feed_id}`
             const open = expanded[gKey]
             const go = () => nav(`/map?route=${encodeURIComponent(group.feed_id as string)}`)
+            // live buses: green tile; from→to search: grey when every live bus has already passed the "from" stop
+            const tone = group.buses.length === 0 ? 'none' : (fromParam && toParam && group.tone === 'grey') ? 'grey' : 'green'
+            const pal = tone === 'green' ? { bg: '#E7F6EC', bd: '#34A265', strip: '#D2EEDC', fg: '#146B3A' }
+              : tone === 'grey' ? { bg: '#EFF1F4', bd: '#C4CAD3', strip: '#E3E6EB', fg: '#5B6572' }
+              : { bg: 'white', bd: 'transparent', strip: 'var(--gray)', fg: 'var(--text)' }
+            const km = (m: number) => m < 950 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1)} km`
+            const nAhead = group.nAhead || 0, nPassed = group.nPassed || 0
+            const status = group.buses.length === 0 ? t('noLiveBusNow')
+              : fromParam && toParam
+                ? [nAhead ? `${nAhead} ${nAhead === 1 ? 'bus' : 'buses'} yet to reach ${fromParam}${group.near != null ? ` · nearest ${km(group.near)}` : ''}` : '', nPassed ? `${nPassed} already passed` : ''].filter(Boolean).join(' · ')
+                : `${group.buses.length} ${group.buses.length === 1 ? 'bus' : 'buses'} on this route`
             return (
-              <div key={gKey} style={{ background: 'white', borderRadius: 12, margin: '0 14px 12px', boxShadow: 'var(--shadow)', overflow: 'hidden', cursor: 'pointer' }} onClick={go}>
+              <div key={gKey} style={{ background: pal.bg, borderRadius: 12, margin: '0 14px 12px', boxShadow: 'var(--shadow)', overflow: 'hidden', cursor: 'pointer', border: `1.5px solid ${pal.bd}` }} onClick={go}>
                 <div style={{ padding: '12px 14px 10px', display: 'flex', alignItems: 'flex-start', gap: 10 }}>
                   <div style={{ background: 'var(--blue)', color: 'white', fontFamily: 'Rajdhani,sans-serif', fontSize: 17, fontWeight: 700, padding: '3px 10px', borderRadius: 8, minWidth: 56, textAlign: 'center', flexShrink: 0 }}>{group.route_no}</div>
                   <div style={{ flex: 1, minWidth: 0 }}>
@@ -552,12 +598,12 @@ export default function Buses() {
                     <div style={{ fontSize: 11, color: 'var(--mute)', marginTop: 2 }}>{group.ftype ? `${group.ftype} · ` : ''}{group.buses.length} {group.buses.length === 1 ? 'bus' : 'buses'}{group.depot ? ` · ${group.depot}` : ''}</div>
                   </div>
                 </div>
-                <div style={{ padding: '8px 14px 10px', background: 'var(--gray)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text)' }}>{group.buses.length ? `${group.buses.length} ${group.buses.length === 1 ? 'bus' : 'buses'} on this route` : t('noLiveBusNow')}</div>
+                <div style={{ padding: '8px 14px 10px', background: pal.strip, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <div style={{ fontSize: 12, fontWeight: 600, color: pal.fg }}>{status}</div>
                   <button onClick={e => { e.stopPropagation(); go() }}
                     style={{ background: 'var(--blue)', color: 'white', border: 'none', borderRadius: 6, padding: '5px 12px', fontSize: 12, fontWeight: 600, cursor: 'pointer', marginLeft: 10 }}>View →</button>
                 </div>
-                {group.buses.length > 1 && (
+                {(group.buses.length > 1 || (fromParam && toParam && group.buses.length > 0)) && (
                   <div style={{ borderTop: '1px solid #F0F4FA' }}>
                     <button onClick={e => { e.stopPropagation(); setExpanded(prev => ({ ...prev, [gKey]: !prev[gKey] })) }}
                       style={{ width: '100%', padding: '8px 14px', background: 'none', border: 'none', cursor: 'pointer', display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'var(--mute)', fontWeight: 600 }}>
@@ -566,6 +612,7 @@ export default function Buses() {
                     {open && group.buses.map((bus, idx) => (
                       <div key={bus.id} style={{ padding: '7px 14px', background: idx % 2 === 0 ? 'white' : 'var(--gray)', display: 'flex', gap: 8, borderTop: '1px solid #F0F4FA' }}>
                         <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text)', minWidth: 100 }}>{bus.registration}</div>
+                        {bus.leg && <div style={{ fontSize: 11, fontWeight: 600, color: bus.leg === 'ahead' ? '#146B3A' : '#5B6572' }}>{bus.leg === 'ahead' ? `yet to reach · ${km(bus.away || 0)} away` : `passed · ${km(bus.away || 0)} ago`}</div>}
                         
                       </div>
                     ))}
