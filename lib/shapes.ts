@@ -14,23 +14,57 @@ export interface GShape {
 }
 // routes: rid -> [code, name, type, public number (when the schedule data has one)]
 export interface ShapeFile { vz: string[]; routes: Record<string, [string, string, string, string?]>; shapes: Record<string, GShape>; trips: Record<string, string>; types?: string[]; ac?: number[] }
-// compact on-disk form: shapes share polylines ("lines") and stop records ("stops"); expanded once after loading
-interface RawShapeFile extends Omit<ShapeFile, 'shapes'> {
-  lines?: Record<string, [number, number][]>
+// compact on-disk form: shapes share polylines ("lines") and stop records ("stops"); expanded once after loading.
+// A line may be an encoded-polyline string (data-builders/compact.py); it is decoded the first time a screen reads it.
+// trips may point at a shape by key, or by its position in "shapes".
+interface RawShapeFile extends Omit<ShapeFile, 'shapes' | 'trips'> {
+  lines?: Record<string, string | [number, number][]>
   stops?: Record<string, [string, number, number]>
   shapes: Record<string, { r: string; h: string; p: string | [number, number][]; s: (string | [string, number, number])[]; o?: number[] }>
+  trips: Record<string, string | number>
 }
+
+/** Google encoded-polyline decoder, 4 decimal places (the precision the data builders round to). */
+export function decodeLine(s: string): [number, number][] {
+  const pts: [number, number][] = []
+  let i = 0, lat = 0, lon = 0
+  while (i < s.length) {
+    for (let k = 0; k < 2; k++) {
+      let r = 0, sh = 0, b: number
+      do { b = s.charCodeAt(i++) - 63; r |= (b & 0x1f) << sh; sh += 5 } while (b >= 0x20)
+      const v = r & 1 ? ~(r >> 1) : r >> 1
+      if (k === 0) lat += v; else lon += v
+    }
+    pts.push([lat / 1e4, lon / 1e4])
+  }
+  return pts
+}
+
 export function expand(raw: RawShapeFile): ShapeFile {
+  const decoded = new Map<string, [number, number][]>()
+  const line = (k: string): [number, number][] => {
+    const v = raw.lines?.[k]
+    if (typeof v !== 'string') return v || []
+    let d = decoded.get(k)
+    if (!d) { d = decodeLine(v); decoded.set(k, d) }
+    return d
+  }
   const shapes: Record<string, GShape> = {}
   for (const [id, sh] of Object.entries(raw.shapes)) {
-    shapes[id] = {
+    const g = {
       r: sh.r, h: sh.h,
-      p: typeof sh.p === 'string' ? (raw.lines?.[sh.p] || []) : sh.p,
       s: sh.s.map(x => (typeof x === 'string' ? (raw.stops?.[x] || [x, 0, 0]) : x)) as [string, number, number][],
       o: sh.o,
-    }
+    } as GShape
+    const lk = sh.p
+    if (typeof lk === 'string') Object.defineProperty(g, 'p', { get: () => line(lk), enumerable: true })
+    else g.p = lk
+    shapes[id] = g
   }
-  return { vz: raw.vz, routes: raw.routes, shapes, trips: raw.trips, types: raw.types, ac: raw.ac }
+  const keys = Object.keys(raw.shapes)
+  const trips: Record<string, string> = {}
+  for (const [t, v] of Object.entries(raw.trips)) trips[t] = typeof v === 'number' ? keys[v] : v
+  return { vz: raw.vz, routes: raw.routes, shapes, trips, types: raw.types, ac: raw.ac }
 }
 
 // one cached load per city (files are /data/<city>/shapes.json)
