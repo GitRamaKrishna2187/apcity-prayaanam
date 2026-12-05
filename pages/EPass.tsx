@@ -1135,13 +1135,13 @@ export default function EPass() {
                 fontSize: 12, color: 'var(--blue)', marginBottom: 10, fontWeight: 600,
               }}>⏳ {uploadMsg}</div>
             )}
-            <button className="btn-teal" disabled style={{ opacity: 0.6, cursor: 'not-allowed' }}>
-              🚧 COMING SOON
+            <button className="btn-teal" onClick={handleSubmit} disabled={submitting}>
+              {submitting ? 'Submitting…' : '✓ SUBMIT FOR VERIFICATION'}
             </button>
             <div style={{ textAlign: 'center', fontSize: 11, color: 'var(--mute)', marginTop: 10, lineHeight: 1.5 }}>
               {isStreeShakti
                 ? 'No fee · issued after the depot manager verifies your photo, Aadhaar and AP domicile proof.'
-                : `Total payable ${getAmountLabel()} · charged only after the depot manager approves your documents.`}
+                : `Pass fee ${getAmountLabel()} · nothing is charged online yet. The depot manager checks your documents first.`}
             </div>
           </div>
         </div>
