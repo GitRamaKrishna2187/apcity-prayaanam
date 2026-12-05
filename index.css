@@ -299,3 +299,12 @@ select.form-input { cursor: pointer; appearance: auto; }
 .lang-flag { font-size: 24px; }
 .lang-name { font-size: 15px; font-weight: 600; color: var(--text); }
 .lang-native { font-size: 13px; color: var(--mute); }
+
+
+/* City / district dropdown */
+.city-select { width: 100%; appearance: none; -webkit-appearance: none; background: #EEF3FC url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24'><path fill='%231B3A6B' d='M7 10l5 5 5-5z'/></svg>") no-repeat right 12px center; border: 1.5px solid #C5D3EC; border-radius: 12px; padding: 13px 38px 13px 14px; font-size: 16px; font-weight: 700; color: #12305C; font-family: inherit; cursor: pointer; }
+.city-select:focus { outline: none; border-color: var(--blue); box-shadow: 0 0 0 3px rgba(27,58,107,0.15); }
+.city-pill { display: flex; align-items: center; gap: 8px; background: rgba(255,255,255,0.16); border-radius: 12px; padding: 2px 10px 2px 12px; margin: 0 0 10px; }
+.city-select-compact { background-color: transparent; border: none; color: #fff; padding: 9px 30px 9px 0; font-size: 15px; background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24'><path fill='%23ffffff' d='M7 10l5 5 5-5z'/></svg>"); background-position: right 0 center; }
+.city-select-compact:focus { box-shadow: none; }
+.city-select-compact option { color: #12305C; }

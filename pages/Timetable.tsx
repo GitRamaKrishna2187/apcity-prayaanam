@@ -3,9 +3,11 @@ import { useNavigate } from 'react-router-dom'
 import { useLang } from '../i18n/LanguageContext'
 import { getRtConfig, fetchAllLive, LIVE_WINDOW_S, type AnyLiveBus } from '../lib/tracking'
 import StatusBar from './StatusBar'
+import { useRequireCity } from '../hooks/useRequireCity'
+import { cityName } from '../lib/cities'
 
 // Timetable from the reclaim.city APSRTC GTFS (ODbL 1.0, © reclaim.city contributors):
-// scheduled trips of the Visakhapatnam routes. Bundled as /rt-timetable.json (first-stop departure,
+// scheduled trips of the Visakhapatnam routes. Bundled per city as /data/<city>/timetable.json (first-stop departure,
 // last-stop arrival, per direction). All services run daily in this feed.
 interface Dir { f: string; t: string; x: [number, number, string, number][] }   // [dep, arr, trip id, service-type index]
 interface FRoute { c: string; n: string; y: string; s: string; d: Dir[] }
@@ -28,8 +30,9 @@ const isFresh = (b: AnyLiveBus) => (Date.now() - new Date(b.feed_ts).getTime()) 
 const natural = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true })
 
 export default function Timetable() {
-  const { t } = useLang()
+  const { t, lang } = useLang()
   const nav = useNavigate()
+  const city = useRequireCity()
 
   const [data, setData]       = useState<TT | null>(null)
   const [failed, setFailed]   = useState(false)
@@ -40,8 +43,10 @@ export default function Timetable() {
   const [allLive, setAllLive] = useState<AnyLiveBus[]>([])
 
   useEffect(() => {
-    fetch('/rt-timetable.json').then(r => (r.ok ? r.json() : Promise.reject())).then(setData).catch(() => setFailed(true))
-  }, [])
+    if (!city) return
+    setData(null); setFailed(false); setSelId(''); setSearch('')
+    fetch(`/data/${city.id}/timetable.json`).then(r => (r.ok ? r.json() : Promise.reject())).then(setData).catch(() => setFailed(true))
+  }, [city?.id])
   useEffect(() => {
     const iv = setInterval(() => setTick(x => x + 1), 30000)
     return () => clearInterval(iv)
@@ -104,7 +109,7 @@ export default function Timetable() {
           <button onClick={() => nav('/')} style={{ width: 30, height: 30, borderRadius: '50%', background: 'rgba(255,255,255,0.15)', border: 'none', color: 'white', fontSize: 16, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>←</button>
           <div style={{ flex: 1 }}>
             <div style={{ fontFamily: 'Rajdhani,sans-serif', fontSize: 20, fontWeight: 700, color: 'white' }}>⏰ {t('timetable')}</div>
-            <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.6)' }}>{data ? `${Object.keys(data.routes).length} routes` : 'Loading'} · Vizag Bus Map schedule</div>
+            <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.6)' }}>{city ? cityName(city, lang) : ''} · {data ? `${Object.keys(data.routes).length} routes` : 'Loading'}</div>
           </div>
           <div style={{ background: 'rgba(255,255,255,0.14)', borderRadius: 20, padding: '4px 10px', fontSize: 11, fontWeight: 600, color: 'white', display: 'flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
             ● {totalLive} live
@@ -293,7 +298,7 @@ export default function Timetable() {
                 🚌 View live buses on {sel.c}
               </button>
               <div style={{ fontSize: 10, color: 'var(--mute)', textAlign: 'center', marginTop: 6 }}>
-                Routes, stops & bus types: Vizag Bus Map · times: reclaim.city (ODbL) · unofficial data
+                Routes, stops & times: reclaim.city (ODbL) · Vizag Bus Map · unofficial data
               </div>
             </div>
             <div style={{ height: 20 }} />

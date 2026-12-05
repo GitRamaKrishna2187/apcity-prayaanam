@@ -1,7 +1,9 @@
 // Real route geometry (road-following lines + stops) from the reclaim.city static GTFS
-// (ODbL 1.0, © reclaim.city contributors). Bundled as /rt-shapes.json and fetched lazily.
+// (ODbL 1.0, © reclaim.city contributors). Bundled per city as /data/<city>/shapes.json and fetched lazily.
 // The app's own bus_stops coordinates are approximate demo data and are NOT used to draw
 // live-tracking routes — that is what made buses appear "off the route".
+
+import { getCity } from './cities'
 
 export interface GShape {
   r: string                       // gtfs route_id
@@ -28,14 +30,19 @@ function expand(raw: RawShapeFile): ShapeFile {
   return { vz: raw.vz, routes: raw.routes, shapes, trips: raw.trips, types: raw.types, ac: raw.ac }
 }
 
-let cache: Promise<ShapeFile | null> | null = null
-export function loadShapes(): Promise<ShapeFile | null> {
-  if (!cache) {
-    cache = fetch('/rt-shapes.json')
+// one cached load per city (files are /data/<city>/shapes.json)
+const cache = new Map<string, Promise<ShapeFile | null>>()
+export function loadShapes(cityId?: string): Promise<ShapeFile | null> {
+  const id = cityId || getCity()?.id
+  if (!id) return Promise.resolve(null)
+  let p = cache.get(id)
+  if (!p) {
+    p = fetch(`/data/${id}/shapes.json`)
       .then(r => (r.ok ? r.json().then((j: RawShapeFile) => expand(j)) : null))
       .catch(() => null)
+    cache.set(id, p)
   }
-  return cache
+  return p
 }
 
 function dist2(aLat: number, aLon: number, bLat: number, bLon: number): number {

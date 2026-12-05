@@ -6,6 +6,7 @@ import type { Language } from '../i18n/LanguageContext'
 import StatusBar from './StatusBar'
 import { getRtConfig } from '../lib/tracking'
 import { loadShapes, suggestStops } from '../lib/shapes'
+import { CITIES, useCity, setCity, cityName } from '../lib/cities'
 
 interface Stop { stop_name: string; city: string }
 interface Announcement { id: string; message: string; type: string }
@@ -16,6 +17,7 @@ const RECENT_KEY = 'apcity-recent-searches'
 export default function Home() {
   const { t, lang, setLang } = useLang()
   const nav = useNavigate()
+  const city = useCity()
 
   const [mode, setMode] = useState<'stops'|'route'>('stops')
   const [from, setFrom] = useState('')
@@ -69,8 +71,33 @@ export default function Home() {
     }
   }
 
-  useEffect(() => { fetchSugg(from, setFromSugg) }, [from])
-  useEffect(() => { fetchSugg(to, setToSugg) }, [to])
+  useEffect(() => { fetchSugg(from, setFromSugg) }, [from, city?.id])
+  useEffect(() => { fetchSugg(to, setToSugg) }, [to, city?.id])
+
+  // example stops in the placeholder follow the chosen city
+  const EXAMPLES: Record<string, [string, string]> = {
+    visakhapatnam: ['RTC Complex', 'Rushikonda'],
+    vijayawada: ['Vijayawada', 'Guntur'],
+    guntur: ['Guntur', 'Vijayawada'],
+    tirupati: ['Tirupathi', 'Naidupet'],
+    kakinada: ['Kakinada', 'Ramachandrapuram'],
+    rajahmundry: ['Rajamahendravaram', 'Nallajerla'],
+    nellore: ['Nellore', 'Psr Bus Station'],
+    kurnool: ['Kurnool', 'Kodumur'],
+    anantapur: ['Anantapur', 'Gooty'],
+    kadapa: ['Kadapa', 'Mydukur'],
+    eluru: ['Vijayawada', 'Eluru'],
+    ongole: ['Ongole', 'Singaraya Konda'],
+    srikakulam: ['Srikakulam', 'Narasannapeta'],
+    vizianagaram: ['Visakhapatnam', 'Vizianagaram'],
+    machilipatnam: ['Machilipatnam', 'Pedana'],
+    chittoor: ['Chittoor', 'Tirupathi'],
+  }
+  const ex = (city && EXAMPLES[city.id]) || ['RTC Complex', 'Rushikonda']
+  const exFrom = (base: string) => base.replace(/RTC Complex/, ex[0])
+  const exTo = (base: string) => base.replace(/Rushikonda/, ex[1])
+
+  function pickCity(id: string) { setCity(id || null); setFrom(''); setTo(''); setRouteNo(''); setFromSugg([]); setToSugg([]) }
 
   function swap() { const tmp = from; setFrom(to); setTo(tmp) }
 
@@ -108,6 +135,66 @@ export default function Home() {
   }
   const ann = announcements[annIdx]
 
+  const pickTitle = lang === 'te' ? 'మీ నగరాన్ని ఎంచుకోండి' : lang === 'hi' ? 'अपना शहर चुनें' : 'Select your city'
+  const pickNote = lang === 'te' ? 'లైవ్ బస్సులు, టైమ్‌టేబుల్ మరియు రూట్ శోధన ఎంచుకున్న నగరం సేవలనే చూపిస్తాయి.'
+    : lang === 'hi' ? 'लाइव बसें, समय सारणी और रूट खोज केवल चुने हुए शहर की सेवाएँ दिखाएँगी।'
+    : 'Live buses, timetable and route search will show only the services of the city you choose.'
+  const pickPlaceholder = lang === 'te' ? '— నగరం / జిల్లా —' : lang === 'hi' ? '— शहर / जिला —' : '— City / District —'
+
+  // No city chosen yet: only the dropdown is shown; every other screen and icon appears after a choice
+  if (!city) {
+    return (
+      <div className="phone-shell">
+        <StatusBar />
+        <div className="app-header">
+          <div className="header-top">
+            <div>
+              <div className="app-logo">
+                AP <span>CITY</span>
+                <span style={{ color: 'var(--gold)', fontSize: 13, marginLeft: 6, fontWeight: 600, letterSpacing: 2 }}>PRAYAANAM</span>
+              </div>
+              <span className="app-sub">{lang === 'te' ? 'ఏపీసిటీ ప్రయాణం' : lang === 'hi' ? 'एपीसिटी प्रयाणम' : 'APCity Prayaanam'}</span>
+            </div>
+            <div className="header-actions">
+              <button className="icon-btn" onClick={() => setShowLang(true)} style={{ fontSize: 11, fontWeight: 700, letterSpacing: 0.5 }}>
+                {lang === 'te' ? 'తె' : lang === 'hi' ? 'हि' : 'EN'}
+              </button>
+            </div>
+          </div>
+        </div>
+        <div className="scrollable">
+          <div style={{ margin: '18px 14px', background: 'white', borderRadius: 14, padding: 18, boxShadow: 'var(--shadow)' }}>
+            <div style={{ fontSize: 34, textAlign: 'center' }}>📍</div>
+            <div style={{ fontFamily: 'Rajdhani,sans-serif', fontSize: 22, fontWeight: 700, color: 'var(--blue)', textAlign: 'center', marginTop: 4 }}>{pickTitle}</div>
+            <div style={{ fontSize: 12.5, color: 'var(--mute)', textAlign: 'center', lineHeight: 1.5, margin: '6px 0 14px' }}>{pickNote}</div>
+            <select className="city-select" value="" onChange={e => pickCity(e.target.value)} aria-label={pickTitle}>
+              <option value="" disabled>{pickPlaceholder}</option>
+              {CITIES.map(c => <option key={c.id} value={c.id}>{cityName(c, lang)}</option>)}
+            </select>
+          </div>
+        </div>
+        {showLang && (
+          <div className="lang-modal-overlay" onClick={() => setShowLang(false)}>
+            <div className="lang-modal" onClick={e => e.stopPropagation()}>
+              <div style={{ fontFamily: 'Rajdhani,sans-serif', fontSize: 18, fontWeight: 700, color: 'var(--blue)', marginBottom: 16, textAlign: 'center' }}>Select Language • భాష ఎంచుకోండి</div>
+              {([
+                { code: 'en' as Language, flag: '🇬🇧', name: 'English', native: 'English' },
+                { code: 'te' as Language, flag: '🇮🇳', name: 'Telugu',  native: 'తెలుగు' },
+                { code: 'hi' as Language, flag: '🇮🇳', name: 'Hindi',   native: 'हिंदी' },
+              ]).map(l => (
+                <div key={l.code} className={`lang-option${lang === l.code ? ' selected' : ''}`} onClick={() => { setLang(l.code); setShowLang(false) }}>
+                  <span className="lang-flag">{l.flag}</span>
+                  <div><div className="lang-name">{l.name}</div><div className="lang-native">{l.native}</div></div>
+                  {lang === l.code && <span style={{ marginLeft: 'auto', color: 'var(--blue)', fontSize: 18 }}>✓</span>}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    )
+  }
+
   return (
     <div className="phone-shell">
       <StatusBar />
@@ -131,6 +218,14 @@ export default function Home() {
             </button>
             <button className="icon-btn" style={{ fontSize: 16 }}>🔔</button>
           </div>
+        </div>
+
+        {/* CITY DROPDOWN: everything below is for this city only */}
+        <div className="city-pill">
+          <span aria-hidden>📍</span>
+          <select className="city-select city-select-compact" value={city.id} onChange={e => pickCity(e.target.value)} aria-label={pickTitle}>
+            {CITIES.map(c => <option key={c.id} value={c.id}>{cityName(c, lang)}</option>)}
+          </select>
         </div>
 
         {/* SEARCH CARD */}
@@ -165,7 +260,7 @@ export default function Home() {
                     onChange={e => setFrom(e.target.value)}
                     onFocus={() => setFromFocus(true)}
                     onBlur={() => setTimeout(() => setFromFocus(false), 150)}
-                    placeholder={t('from')} style={{ flex: 1 }} />
+                    placeholder={exFrom(t('from'))} style={{ flex: 1 }} />
                 </div>
                 {fromFocus && fromSugg.length > 0 && (
                   <div style={{ position: 'absolute', top: '100%', left: 40, right: 0, background: 'white', borderRadius: 8, boxShadow: '0 8px 24px rgba(0,0,0,0.12)', zIndex: 50, marginTop: 4, overflow: 'hidden' }}>
@@ -197,7 +292,7 @@ export default function Home() {
                     onChange={e => setTo(e.target.value)}
                     onFocus={() => setToFocus(true)}
                     onBlur={() => setTimeout(() => setToFocus(false), 150)}
-                    placeholder={t('to')} style={{ flex: 1 }} />
+                    placeholder={exTo(t('to'))} style={{ flex: 1 }} />
                 </div>
                 {toFocus && toSugg.length > 0 && (
                   <div style={{ position: 'absolute', top: '100%', left: 40, right: 0, background: 'white', borderRadius: 8, boxShadow: '0 8px 24px rgba(0,0,0,0.12)', zIndex: 50, marginTop: 4, overflow: 'hidden' }}>

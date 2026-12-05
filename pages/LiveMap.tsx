@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
+import { getCity } from '../lib/cities'
 
 export interface MapStop {
   stop_name: string
@@ -70,7 +71,7 @@ export default function LiveMap({ fitKey, stops = [], path, buses, selectedId, o
 
   useEffect(() => {
     if (!elRef.current || mapRef.current) return
-    const map = L.map(elRef.current, { zoomControl: false, attributionControl: true }).setView([17.7231, 83.3012], 12)
+    const map = L.map(elRef.current, { zoomControl: false, attributionControl: true }).setView([getCity()?.lat ?? 17.7231, getCity()?.lon ?? 83.3012], getCity()?.zoom ?? 12)
     L.control.zoom({ position: 'topright' }).addTo(map)
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,

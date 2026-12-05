@@ -4,6 +4,8 @@ import { useLang } from '../i18n/LanguageContext'
 import { supabase } from '../lib/supabase'
 import StatusBar from './StatusBar'
 import { getRtConfig, isRouteDisabled, fetchLiveBuses, fetchAllLive, getGtfsToApp, gtfsLabel, getMappedRoutes, RT_ATTRIBUTION_URL } from '../lib/tracking'
+import { useRequireCity } from '../hooks/useRequireCity'
+import { cityName } from '../lib/cities'
 import { loadShapes, routeInfo, routesBetween } from '../lib/shapes'
 
 interface BusRow {
@@ -161,7 +163,8 @@ function matchStop(stopName: string, query: string): boolean {
 }
 
 export default function Buses() {
-  const { t } = useLang()
+  const { t, lang } = useLang()
+  const city = useRequireCity()
   const nav = useNavigate()
   const [params] = useSearchParams()
 
@@ -356,7 +359,7 @@ export default function Buses() {
     } finally {
       setLoading(false)
     }
-  }, [fromParam, toParam, routeParam])
+  }, [fromParam, toParam, routeParam, city?.id])
 
   useEffect(() => { fetchData() }, [fetchData])
   useEffect(() => {
@@ -394,7 +397,7 @@ export default function Buses() {
   const isRouteSearch = !!routeParam
   const headerTitle = isRouteSearch
     ? `Route ${routeParam}`
-    : fromParam && toParam ? `${fromParam} → ${toParam}` : 'All Buses'
+    : fromParam && toParam ? `${fromParam} → ${toParam}` : city ? `Live Buses · ${cityName(city, lang)}` : 'Live Buses'
 
   return (
     <div className="phone-shell">

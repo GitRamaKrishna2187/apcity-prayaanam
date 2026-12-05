@@ -7,6 +7,7 @@ import {
 } from '../lib/credential'
 import type { TicketCred } from '../lib/credential'
 import { getRtConfig } from '../lib/tracking'
+import { useRequireCity } from '../hooks/useRequireCity'
 import { loadShapes, suggestStops, routesBetween, routeInfo } from '../lib/shapes'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -302,6 +303,7 @@ function TicketCard({ t }: { t: any }) {
 
 export default function Tickets() {
   const nav = useNavigate()
+  useRequireCity()
   const [step, setStep] = useState<Step>('search')
 
   const getIST = () => new Date().toLocaleTimeString('en-IN', {

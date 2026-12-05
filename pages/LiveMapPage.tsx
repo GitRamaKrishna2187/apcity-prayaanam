@@ -4,16 +4,19 @@ import { useLang } from '../i18n/LanguageContext'
 import StatusBar from './StatusBar'
 import LiveMap from './LiveMap'
 import { loadShapes, pickShape, snapToShape, routeInfo, currentStopOnShape, stopArrivalTimes, type TrailPoint } from '../lib/shapes'
+import { useRequireCity } from '../hooks/useRequireCity'
+import { cityName } from '../lib/cities'
 import { supabase } from '../lib/supabase'
 import {
   getRtConfig, fetchAllLive, inCity, getGtfsToApp, gtfsLabel, RT_ATTRIBUTION_URL,
   type AnyLiveBus, type RtConfig,
 } from '../lib/tracking'
 
-// Citywide live map: every Vizag-depot bus in the reclaim.city feed, whether or not its
+// Citywide live map: every bus of the selected city in the reclaim.city feed, whether or not its
 // route is mapped to an app route. Tap a bus for its details.
 export default function LiveMapPage() {
-  const { t } = useLang()
+  const { t, lang } = useLang()
+  const city = useRequireCity()
   const nav = useNavigate()
   const [params] = useSearchParams()
   const routeId = params.get('route') || ''   // gtfs route_id: focus one feed route
@@ -36,11 +39,11 @@ export default function LiveMapPage() {
     } catch (e) { console.error(e) } finally { setLoading(false) }
   }, [routeId])
 
-  useEffect(() => { load(); getGtfsToApp().then(setToApp); loadShapes().then(setShapeFile) }, [load])
+  useEffect(() => { load(); getGtfsToApp().then(setToApp); setShapeFile(null); loadShapes().then(setShapeFile) }, [load, city?.id])
   useEffect(() => { const iv = setInterval(load, 15000); return () => clearInterval(iv) }, [load])
 
-  // city map: only buses inside the Visakhapatnam city area; a focused route shows all its buses
-  const shown = useMemo(() => (routeId ? buses.filter(b => (b.route_id || 'none') === routeId) : buses.filter(b => inCity(b.lat, b.lon))), [routeId, buses])
+  // city map: only buses inside the selected city's area; a focused route shows all its buses
+  const shown = useMemo(() => (routeId ? buses.filter(b => (b.route_id || 'none') === routeId) : buses.filter(b => inCity(b.lat, b.lon))), [routeId, buses, city?.id])
   // in route mode, open the most recently updated bus straight away
   useEffect(() => {
     if (routeId && !sel && shown.length > 0) {
@@ -98,7 +101,7 @@ export default function LiveMapPage() {
       <StatusBar />
       <div style={{ background: 'var(--blue)', padding: '8px 14px 12px', display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
         <button onClick={() => nav(-1)} style={{ width: 32, height: 32, borderRadius: '50%', background: 'rgba(255,255,255,0.15)', border: 'none', color: 'white', fontSize: 16, cursor: 'pointer' }}>←</button>
-        <div style={{ flex: 1, fontFamily: 'Rajdhani,sans-serif', fontSize: 18, fontWeight: 700, color: 'white' }}>🗺️ {titleInfo ? `${titleInfo.code} ${titleInfo.name}` : t('mapTitle')}</div>
+        <div style={{ flex: 1, fontFamily: 'Rajdhani,sans-serif', fontSize: 18, fontWeight: 700, color: 'white' }}>🗺️ {titleInfo ? `${titleInfo.code} ${titleInfo.name}` : `${t('mapTitle')}${city ? ' · ' + cityName(city, lang) : ''}`}</div>
         {cfg?.enabled && (
           <div style={{ background: 'rgba(255,255,255,0.14)', borderRadius: 20, padding: '4px 10px', fontSize: 11, fontWeight: 600, color: 'white', display: 'flex', alignItems: 'center', gap: 5 }}>
             ● {shown.length} {t('liveCount')}
@@ -108,7 +111,7 @@ export default function LiveMapPage() {
 
       <div style={{ flex: 1, position: 'relative', minHeight: 0 }}>
         {cfg?.enabled !== false ? (
-          <LiveMap fitKey={routeId ? `route:${routeId}:${shape ? "g" : "s"}` : "citywide"} stops={shapeStops} path={shape?.p} buses={mapBuses} selectedId={sel} onSelect={setSel} />
+          <LiveMap fitKey={routeId ? `route:${routeId}:${shape ? "g" : "s"}` : `citywide:${city?.id}`} stops={shapeStops} path={shape?.p} buses={mapBuses} selectedId={sel} onSelect={setSel} />
         ) : (
           <div style={{ padding: 30, textAlign: 'center', color: 'var(--mute)', fontSize: 14 }}>{t('trackingOff')}</div>
         )}
