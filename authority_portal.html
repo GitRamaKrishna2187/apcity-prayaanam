@@ -278,12 +278,12 @@ body{font-family:'Inter',sans-serif;background:#E8EDF7;color:#1C2B4A;min-height:
   <div class="nav-section">
     <div class="nav-label">Overview</div>
     <button class="nav-item active" onclick="showPage('dashboard',this)">📊 Dashboard</button>
-    <button class="nav-item" onclick="showPage('fleet',this)">🚌 Live Fleet <span class="nav-badge nb-green" id="badge-fleet">—</span></button>
+    <button class="nav-item" data-nav="fleet" onclick="showPage('fleet',this)">🚌 Live Fleet <span class="nav-badge nb-green" id="badge-fleet">—</span></button>
   </div>
 
   <div class="nav-section">
     <div class="nav-label">Network</div>
-    <button class="nav-item" onclick="showPage('routemaps',this)">🗺️ Route Maps <span class="nav-badge nb-green" id="badge-routemaps" style="display:none">—</span></button>
+    <button class="nav-item" data-nav="routemaps" onclick="showPage('routemaps',this)">🗺️ Route Maps <span class="nav-badge nb-green" id="badge-routemaps" style="display:none">—</span></button>
   </div>
 
   <div class="nav-section">
@@ -296,16 +296,13 @@ body{font-family:'Inter',sans-serif;background:#E8EDF7;color:#1C2B4A;min-height:
   <div class="nav-section">
     <div class="nav-label">Operations</div>
     <button class="nav-item" onclick="showPage('breakdown',this)">🚨 Breakdowns <span class="nav-badge nb-red" id="badge-breakdown">—</span></button>
-    <button class="nav-item" onclick="showPage('occupancy',this)">👥 Occupancy</button>
+    <button class="nav-item" onclick="showPage('occupancy',this)">👥 Occupancy <span class="nav-badge" style="background:rgba(255,255,255,.15);color:rgba(255,255,255,.7)">on hold</span></button>
   </div>
 
   <div class="sidebar-footer">
-    Logged in as:<br><b>BVASSR KRISHNA</b><br>
-    Depot Manager — VSP<br>
-    Last sync: <span id="sync-time">—</span>
-    <span style="margin:0 10px;color:#D1DCF0">|</span>
-    <span id="staff-badge" style="font-weight:600;color:var(--blue)">—</span>
-    <button class="btn btn-view" style="margin-left:10px" onclick="signOut()">Sign out</button>
+    Signed in as:<br><b style="color:#fff">Depot Manager</b><br>
+    Last sync: <span id="sync-time">—</span><br>
+    <button class="btn btn-view" style="margin-top:8px" onclick="signOut()">Sign out</button>
   </div>
 </div>
 
@@ -315,10 +312,10 @@ body{font-family:'Inter',sans-serif;background:#E8EDF7;color:#1C2B4A;min-height:
   <div class="topbar">
     <div class="topbar-title" id="page-title">Operations Dashboard</div>
     <div style="display:flex;gap:12px;align-items:center;">
-      <div class="live-chip"><div class="live-dot"></div> Live — syncing every 25s</div>
+      <div class="live-chip"><div class="live-dot"></div> Live feed — every 30 s</div>
       <div class="user-chip">
-        <div class="avatar">BK</div>
-        BVASSR KRISHNA
+        <div class="avatar">DM</div>
+        Depot Manager
       </div>
     </div>
   </div>
@@ -326,7 +323,7 @@ body{font-family:'Inter',sans-serif;background:#E8EDF7;color:#1C2B4A;min-height:
   <!-- DASHBOARD -->
   <div class="page active" id="page-dashboard">
     <div class="kpi-grid" style="margin-top:24px;">
-      <div class="kpi-card green"><div class="kpi-label">Buses Running</div><div class="kpi-value" id="kpi-running">—</div><div class="kpi-sub">of total fleet</div></div>
+      <div class="kpi-card green"><div class="kpi-label">Live Buses</div><div class="kpi-value" id="kpi-running">—</div><div class="kpi-sub" id="kpi-running-sub">reported in the last 15 min</div></div>
       <div class="kpi-card amber"><div class="kpi-label">ePass Pending</div><div class="kpi-value" id="kpi-pending">—</div><div class="kpi-sub">awaiting approval</div></div>
       <div class="kpi-card red"><div class="kpi-label">Active Breakdowns</div><div class="kpi-value" id="kpi-breakdowns">—</div><div class="kpi-sub">open incidents</div></div>
       <div class="kpi-card blue"><div class="kpi-label">Active ePasses</div><div class="kpi-value" id="kpi-passes">—</div><div class="kpi-sub">valid this month</div></div>
@@ -334,9 +331,9 @@ body{font-family:'Inter',sans-serif;background:#E8EDF7;color:#1C2B4A;min-height:
 
     <div class="grid-2">
       <div class="card">
-        <div class="card-title">Fleet Status — Live</div>
+        <div class="card-title"><span>Live Buses — latest reports</span><button class="btn btn-view" onclick="showPage('fleet',document.querySelector('[data-nav=fleet]'))">View all →</button></div>
         <table class="tbl">
-          <thead><tr><th>Bus</th><th>Route</th><th>Stop</th><th>Occupancy</th><th>Status</th></tr></thead>
+          <thead><tr><th>Bus</th><th>Route</th><th>Near stop</th><th>Speed</th><th>Reported</th></tr></thead>
           <tbody id="dash-fleet-body"><tr><td colspan="5" style="text-align:center;color:var(--mute);padding:20px;">Loading...</td></tr></tbody>
         </table>
       </div>
@@ -355,21 +352,27 @@ body{font-family:'Inter',sans-serif;background:#E8EDF7;color:#1C2B4A;min-height:
     </div>
   </div>
 
-  <!-- FLEET -->
+  <!-- FLEET (reclaim.city live feed) -->
   <div class="page" id="page-fleet">
     <div style="margin-top:24px;">
       <div class="kpi-grid">
-        <div class="kpi-card green"><div class="kpi-label">Running</div><div class="kpi-value" id="fleet-running">—</div></div>
-        <div class="kpi-card amber"><div class="kpi-label">Delayed</div><div class="kpi-value" id="fleet-delayed">—</div></div>
-        <div class="kpi-card red"><div class="kpi-label">Breakdown</div><div class="kpi-value" id="fleet-breakdown">—</div></div>
-        <div class="kpi-card blue"><div class="kpi-label">At Depot</div><div class="kpi-value" id="fleet-depot">—</div></div>
+        <div class="kpi-card green"><div class="kpi-label">Live</div><div class="kpi-value" id="fleet-running">—</div><div class="kpi-sub">reported in the last 15 min</div></div>
+        <div class="kpi-card blue"><div class="kpi-label">Moving</div><div class="kpi-value" id="fleet-moving">—</div><div class="kpi-sub">live, above 2 km/h</div></div>
+        <div class="kpi-card amber"><div class="kpi-label">Stopped</div><div class="kpi-value" id="fleet-stopped">—</div><div class="kpi-sub">live, 0–2 km/h</div></div>
+        <div class="kpi-card red"><div class="kpi-label">Last seen 15–30 min</div><div class="kpi-value" id="fleet-old">—</div><div class="kpi-sub">tracker silent, parked or trip ended</div></div>
       </div>
       <div class="card">
-        <div class="card-title">All Buses — Live Positions</div>
+        <div class="card-title"><span>All Buses — Live Positions · <span id="fleet-area-name">—</span></span><span class="rm-sub" id="fleet-updated" style="text-transform:none;letter-spacing:0">—</span></div>
+        <div style="display:flex;gap:10px;margin-bottom:12px;flex-wrap:wrap">
+          <select id="fleet-area" class="rv-select" onchange="rmSetArea(this.value)" style="min-width:220px"></select>
+          <input type="text" class="search-box" id="fleet-q" placeholder="Search registration, route no. or route name" oninput="renderFleet()" style="flex:1;min-width:220px;margin:0">
+          <label class="rm-chk"><input type="checkbox" id="fleet-showold" onchange="renderFleet()"> Include last seen (15–30 min)</label>
+        </div>
         <table class="tbl">
-          <thead><tr><th>Registration</th><th>Route</th><th>Current Stop</th><th>Occupancy</th><th>Departure</th><th>Driver</th><th>Status</th><th>Update</th></tr></thead>
-          <tbody id="fleet-body"><tr><td colspan="8" style="text-align:center;color:var(--mute);padding:20px;">Loading...</td></tr></tbody>
+          <thead><tr><th>Registration</th><th>Route</th><th>Bus type</th><th>Near stop</th><th>Speed</th><th>Reported</th><th>Depot</th><th>Status</th><th>Map</th></tr></thead>
+          <tbody id="fleet-body"><tr><td colspan="9" style="text-align:center;color:var(--mute);padding:20px;">Loading...</td></tr></tbody>
         </table>
+        <div class="rm-attr">Live positions: reclaim.city GTFS-Realtime (ODbL 1.0, unofficial data), refreshed every 30 s. Shows the area chosen here and on Route Maps.</div>
       </div>
     </div>
   </div>
@@ -473,21 +476,13 @@ body{font-family:'Inter',sans-serif;background:#E8EDF7;color:#1C2B4A;min-height:
     </div>
   </div>
 
-  <!-- OCCUPANCY -->
+  <!-- OCCUPANCY (on hold) -->
   <div class="page" id="page-occupancy">
-    <div style="margin-top:24px;">
-      <div class="kpi-grid">
-        <div class="kpi-card green"><div class="kpi-label">Avg Occupancy</div><div class="kpi-value" id="occ-avg">—</div><div class="kpi-sub">all running buses</div></div>
-        <div class="kpi-card red"><div class="kpi-label">Almost Full</div><div class="kpi-value" id="occ-full">—</div><div class="kpi-sub">above 85%</div></div>
-        <div class="kpi-card amber"><div class="kpi-label">Filling Up</div><div class="kpi-value" id="occ-mid">—</div><div class="kpi-sub">60–85%</div></div>
-        <div class="kpi-card blue"><div class="kpi-label">Total On Board</div><div class="kpi-value" id="occ-total">—</div><div class="kpi-sub">passengers now</div></div>
-      </div>
+    <div style="margin-top:24px;max-width:720px;">
       <div class="card">
-        <div class="card-title">Route-wise Occupancy — Live</div>
-        <table class="tbl">
-          <thead><tr><th>Registration</th><th>Route</th><th>Current Stop</th><th>Occupancy</th><th>Seats Used</th><th>Capacity</th><th>Status</th></tr></thead>
-          <tbody id="occ-body"><tr><td colspan="7" style="text-align:center;color:var(--mute);padding:20px;">Loading...</td></tr></tbody>
-        </table>
+        <div class="card-title">Occupancy — on hold</div>
+        <p style="font-size:13px;line-height:1.7;color:var(--text)">The live feed gives each bus's position, not how many passengers are on board. The old occupancy numbers on this page came from simulated demo buses and have been removed.</p>
+        <p style="font-size:13px;line-height:1.7;color:var(--text);margin-top:8px">Occupancy will return when ticket data from the conductors' ePoS machines is connected.</p>
       </div>
     </div>
   </div>
@@ -629,9 +624,10 @@ const { createClient } = supabase
 const db = createClient(SUPABASE_URL, SUPABASE_ANON)
 
 // ── State ─────────────────────────────────────────────────────────────────────
-let allBuses = [], allEpasses = [], allBreakdowns = [], allRoutes = [], allSharing = []
+let allEpasses = [], allBreakdowns = [], allSharing = []
 let currentPassData = null
-// Set from the `staff` row of whoever signed in — never hardcoded.
+// Set from the `staff` row of whoever signed in. Written to audit columns (reviewed_by etc.)
+// only; the screen shows the role "Depot Manager", never the person's name.
 let DEPOT_MANAGER = ''
 
 const PAGE_TITLES = {
@@ -686,17 +682,14 @@ function fmtDate(d) {
 
 // ── Data fetch ────────────────────────────────────────────────────────────────
 async function fetchAll() {
-  const [buseRes, epRes, bdRes, rtRes, shRes] = await Promise.all([
-    db.from('buses').select('*').order('route_no'),
+  // Buses come from the live feed (rmRefresh, every 30 s), not the old demo `buses` table.
+  const [epRes, bdRes, shRes] = await Promise.all([
     db.from('epasses').select('*').order('created_at', { ascending: false }),
     db.from('breakdown_cases').select('*').order('reported_at', { ascending: false }),
-    db.from('routes').select('route_no,from_stop,to_stop,capacity,depot'),
     db.from('pass_sharing_signals').select('*').limit(200),
   ])
-  if (buseRes.data) allBuses = buseRes.data
   if (epRes.data)   allEpasses = epRes.data
   if (bdRes.data)   allBreakdowns = bdRes.data
-  if (rtRes.data)   allRoutes = rtRes.data
   if (shRes.data)   allSharing = shRes.data
   renderAll()
   document.getElementById('sync-time').textContent = new Date().toLocaleTimeString()
@@ -707,7 +700,6 @@ function renderAll() {
   renderFleet()
   renderEPass()
   renderBreakdown()
-  renderOccupancy()
   renderSharing()
   updateBadges()
 }
@@ -750,29 +742,29 @@ function renderSharing() {
 
 // ── Dashboard ─────────────────────────────────────────────────────────────────
 function renderDashboard() {
-  const running   = allBuses.filter(b => b.status === 'running').length
+  const live      = liveBuses().filter(b => b.live)
   const pending   = allEpasses.filter(e => e.status === 'pending').length
   const breakdowns = allBreakdowns.filter(b => b.status !== 'resolved').length
   const active    = allEpasses.filter(e => e.status === 'active').length
 
-  document.getElementById('kpi-running').textContent   = running
+  document.getElementById('kpi-running').textContent   = rm.f ? live.length : '—'
+  document.getElementById('kpi-running-sub').textContent = rm.area ? `reported in the last 15 min · ${rm.area.name}` : 'reported in the last 15 min'
   document.getElementById('kpi-pending').textContent   = pending
   document.getElementById('kpi-breakdowns').textContent = breakdowns
   document.getElementById('kpi-passes').textContent    = active
 
-  // Fleet table (first 6)
-  const fleetRows = allBuses.slice(0, 6).map(b => {
-    const route = allRoutes.find(r => r.route_no === b.route_no)
-    const pct   = route ? Math.round((b.seats_occupied / route.capacity) * 100) : 0
+  // Live buses, most recent reports first (first 8)
+  const fleetRows = live.slice().sort((a, b) => a.age - b.age).slice(0, 8).map(b => {
+    const near = rmNearStop(b)
     return `<tr>
-      <td><b>${b.registration}</b></td>
-      <td>${b.route_no}</td>
-      <td style="font-size:11px">${b.current_stop_index ? `Stop #${b.current_stop_index}` : '—'}</td>
-      <td>${occBar(pct, 60)}</td>
-      <td>${statusPill(b.status)}</td>
+      <td><b>${rmEsc(b.registration)}</b></td>
+      <td>${busRouteCell(b)}</td>
+      <td style="font-size:11px">${near ? rmEsc(near.name) : '—'}</td>
+      <td style="font-size:11px">${b.speed_kmph != null ? Math.round(b.speed_kmph) + ' km/h' : '—'}</td>
+      <td style="font-size:11px">${rmAge(b.age)}</td>
     </tr>`
   }).join('')
-  document.getElementById('dash-fleet-body').innerHTML = fleetRows || '<tr><td colspan="5" style="text-align:center;color:var(--mute);">No data</td></tr>'
+  document.getElementById('dash-fleet-body').innerHTML = fleetRows || `<tr><td colspan="5" style="text-align:center;color:var(--mute);padding:16px;">${rm.f ? 'No bus has reported in the last 15 minutes.' : 'Loading the live feed…'}</td></tr>`
 
   // Pending ePass (first 4)
   const epRows = allEpasses.filter(e => e.status === 'pending').slice(0, 4).map(ep => `
@@ -804,34 +796,41 @@ function renderDashboard() {
   document.getElementById('breakdown-alert-container').innerHTML = alertHtml
 }
 
-// ── Fleet ─────────────────────────────────────────────────────────────────────
+// ── Fleet (reclaim.city live feed) ───────────────────────────────────────────
+function liveBuses() { return (typeof rm !== 'undefined' && rm.f) ? rm.buses : [] }
+function busRouteCell(b) {
+  const r = b.route_id && rm.f?.routes[b.route_id]
+  if (!r) return `<span style="color:var(--mute);font-size:11px">${rmEsc(b.route_id ? b.route_id.split('-')[0].toUpperCase() : 'not in feed')}</span>`
+  return `<span class="rm-badge sm" style="background:${rmCat(r[2]).color}">${rmEsc(rmNum(b.route_id))}</span> <span style="font-size:11px">${rmEsc(r[1] || r[0])}</span>`
+}
 function renderFleet() {
-  const counts = { running: 0, delayed: 0, breakdown: 0, depot: 0 }
-  allBuses.forEach(b => { if (counts[b.status] !== undefined) counts[b.status]++ })
-  document.getElementById('fleet-running').textContent   = counts.running
-  document.getElementById('fleet-delayed').textContent   = counts.delayed
-  document.getElementById('fleet-breakdown').textContent = counts.breakdown
-  document.getElementById('fleet-depot').textContent     = counts.depot
-
-  const rows = allBuses.map(b => {
-    const route = allRoutes.find(r => r.route_no === b.route_no)
-    const pct   = route ? Math.round((b.seats_occupied / route.capacity) * 100) : 0
+  const all = liveBuses(), live = all.filter(b => b.live)
+  const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v }
+  set('fleet-running', rm.f ? live.length : '—')
+  set('fleet-moving', rm.f ? live.filter(b => (b.speed_kmph ?? 0) > 2).length : '—')
+  set('fleet-stopped', rm.f ? live.filter(b => (b.speed_kmph ?? 0) <= 2).length : '—')
+  set('fleet-old', rm.f ? all.length - live.length : '—')
+  set('fleet-area-name', rm.area ? rm.area.name : '—')
+  const body = document.getElementById('fleet-body'); if (!body) return
+  if (!rm.f) { body.innerHTML = '<tr><td colspan="9" style="text-align:center;color:var(--mute);padding:20px;">Loading the live feed…</td></tr>'; return }
+  const q = (document.getElementById('fleet-q')?.value || '').trim().toLowerCase()
+  const showOld = document.getElementById('fleet-showold')?.checked
+  const rows = all.filter(b => (b.live || showOld) && (!q || [b.registration, b.route_id || '', rmNum(b.route_id), rm.f.routes[b.route_id]?.[1] || ''].some(x => x.toLowerCase().includes(q))))
+    .sort((a, b) => a.age - b.age)
+  body.innerHTML = rows.length ? rows.map(b => {
+    const near = rmNearStop(b)
     return `<tr>
-      <td><b>${b.registration}</b></td>
-      <td>${b.route_no}</td>
-      <td style="font-size:11px">Stop #${b.current_stop_index || 1}</td>
-      <td>${occBar(pct)}</td>
-      <td>${b.departure_time || '—'}</td>
-      <td style="font-size:11px">${b.driver_name || '—'}</td>
-      <td>${statusPill(b.status)}</td>
-      <td>
-        <select onchange="updateBusStatus('${b.id}',this.value)" style="font-size:11px;padding:3px 6px;border:1px solid #E2E8F0;border-radius:6px;">
-          ${['running','delayed','depot','breakdown'].map(s => `<option ${b.status===s?'selected':''}>${s}</option>`).join('')}
-        </select>
-      </td>
+      <td><b>${rmEsc(b.registration)}</b></td>
+      <td>${busRouteCell(b)}</td>
+      <td style="font-size:11px">${rmEsc(rmBusType(b))}</td>
+      <td style="font-size:11px">${near ? rmEsc(near.name) : '—'}</td>
+      <td style="font-size:11px">${b.speed_kmph != null ? Math.round(b.speed_kmph) + ' km/h' : '—'}</td>
+      <td style="font-size:11px">${rmAge(b.age)}</td>
+      <td style="font-size:11px">${rmEsc(b.depot || '—')}</td>
+      <td>${b.live ? '<span class="pill pill-green"><span class="live-dot" style="display:inline-block"></span> live</span>' : '<span class="pill pill-gray">last seen</span>'}</td>
+      <td><button class="btn btn-view" onclick="rmShowBusOnMap(${rmArg(b.registration)})">🗺️ Map</button></td>
     </tr>`
-  }).join('')
-  document.getElementById('fleet-body').innerHTML = rows || '<tr><td colspan="8" style="text-align:center;color:var(--mute);padding:20px;">No buses</td></tr>'
+  }).join('') : `<tr><td colspan="9" style="text-align:center;color:var(--mute);padding:20px;">${q ? 'No bus matches.' : 'No bus has reported in the last 15 minutes in this area.'}</td></tr>`
 }
 
 // ── ePass ─────────────────────────────────────────────────────────────────────
@@ -932,47 +931,9 @@ function renderBreakdown() {
   document.getElementById('breakdown-body').innerHTML = rows || '<tr><td colspan="9" style="text-align:center;color:var(--mute);padding:20px;">No incidents</td></tr>'
 }
 
-// ── Occupancy ─────────────────────────────────────────────────────────────────
-function renderOccupancy() {
-  const running = allBuses.filter(b => b.status === 'running')
-  if (running.length === 0) return
-
-  let totalPct = 0, fullCount = 0, midCount = 0, totalPassengers = 0
-  running.forEach(b => {
-    const route = allRoutes.find(r => r.route_no === b.route_no)
-    const cap   = route?.capacity || 52
-    const pct   = Math.round((b.seats_occupied / cap) * 100)
-    totalPct   += pct
-    totalPassengers += b.seats_occupied
-    if (pct >= 85) fullCount++
-    else if (pct >= 60) midCount++
-  })
-
-  document.getElementById('occ-avg').textContent   = Math.round(totalPct / running.length) + '%'
-  document.getElementById('occ-full').textContent  = fullCount
-  document.getElementById('occ-mid').textContent   = midCount
-  document.getElementById('occ-total').textContent = totalPassengers
-
-  const rows = allBuses.map(b => {
-    const route = allRoutes.find(r => r.route_no === b.route_no)
-    const cap   = route?.capacity || 52
-    const pct   = Math.round((b.seats_occupied / cap) * 100)
-    return `<tr>
-      <td><b>${b.registration}</b></td>
-      <td>${b.route_no}</td>
-      <td style="font-size:11px">Stop #${b.current_stop_index || 1}</td>
-      <td>${occBar(pct, 100)}</td>
-      <td>${b.seats_occupied}</td>
-      <td>${cap}</td>
-      <td>${statusPill(b.status)}</td>
-    </tr>`
-  }).join('')
-  document.getElementById('occ-body').innerHTML = rows
-}
-
 // ── Badge counts ──────────────────────────────────────────────────────────────
 function updateBadges() {
-  document.getElementById('badge-fleet').textContent     = allBuses.filter(b => b.status === 'running').length
+  document.getElementById('badge-fleet').textContent     = rm.f ? liveBuses().filter(b => b.live).length : '—'
   document.getElementById('badge-pending').textContent   = allEpasses.filter(e => e.status === 'pending').length
   document.getElementById('badge-breakdown').textContent = allBreakdowns.filter(b => b.status !== 'resolved').length
 }
@@ -1169,13 +1130,6 @@ async function confirmReject() {
   } else {
     toast('Error: ' + error.message)
   }
-}
-
-// ── Update bus status ─────────────────────────────────────────────────────────
-async function updateBusStatus(id, newStatus) {
-  await db.from('buses').update({ status: newStatus, last_gps_update: new Date().toISOString() }).eq('id', id)
-  toast(`Bus status updated to: ${newStatus}`)
-  await fetchAll()
 }
 
 // ── Resolve breakdown ─────────────────────────────────────────────────────────
@@ -1428,14 +1382,13 @@ async function afterSignIn() {
   }
   const { data: me } = await db.from('staff').select('full_name,depot,role').maybeSingle()
   DEPOT_MANAGER = me ? `${me.full_name}${me.depot ? ' — ' + me.depot + ' Depot' : ''}` : 'APSRTC Staff'
-  const badge = document.getElementById('staff-badge')
-  if (badge) badge.textContent = DEPOT_MANAGER
 
   document.getElementById('gate').classList.add('hidden')
   if (!booted) {
     booted = true
     fetchAll()
     setInterval(fetchAll, 25000)
+    rmBoot()
   } else {
     fetchAll()
   }
@@ -1445,14 +1398,10 @@ async function signOut() {
   await db.auth.signOut()
   stopScan()
   document.getElementById('gate').classList.remove('hidden')
-  allBuses = []; allEpasses = []; allBreakdowns = []
+  allEpasses = []; allBreakdowns = []
   toast('Signed out')
 }
 
-setInterval(() => {
-  const el = document.getElementById('sync-time')
-  if (el) el.textContent = new Date().toLocaleTimeString()
-}, 1000)
 
 // Resume an existing session on reload rather than forcing a fresh login.
 ;(async () => {
@@ -1597,12 +1546,24 @@ function rmNearStop(b) {
   return best && best.m < 3000 ? best : null
 }
 
-// ── open / area ──────────────────────────────────────────────────────────────
+// ── boot (at sign-in) / open the map page ───────────────────────────────────
+const rmSignedIn = () => document.getElementById('gate')?.classList.contains('hidden')
+function rmBoot() {
+  if (rm.booted) return
+  rm.booted = true
+  const opts = RM_AREAS.map(a => `<option value="${a.id}">${rmEsc(a.name)}</option>`).join('')
+  document.getElementById('rm-area').innerHTML = opts
+  document.getElementById('fleet-area').innerHTML = opts
+  let start = 'visakhapatnam'
+  try { const s = localStorage.getItem('portal-rm-area'); if (s && RM_AREAS.some(a => a.id === s)) start = s } catch {}
+  rmSetArea(start)
+  // live positions every 30 s while a manager is signed in and the tab is visible
+  rm.timer = setInterval(() => { if (rmSignedIn() && document.visibilityState === 'visible') rmRefresh(false) }, 30000)
+}
 function rmOpen() {
+  rmBoot()
   if (!rm.map) {
-    const sel = document.getElementById('rm-area')
-    sel.innerHTML = RM_AREAS.map(a => `<option value="${a.id}">${rmEsc(a.name)}</option>`).join('')
-    rm.map = L.map('rm-map', { preferCanvas: true, zoomControl: true }).setView([17.7231, 83.3012], 12)
+    rm.map = L.map('rm-map', { preferCanvas: true, zoomControl: true }).setView([rm.area?.lat ?? 17.7231, rm.area?.lon ?? 83.3012], rm.area?.z ?? 12)
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · routes & live: reclaim.city (ODbL)' }).addTo(rm.map)
     rm.layers.net = L.layerGroup().addTo(rm.map)
     rm.layers.route = L.layerGroup().addTo(rm.map)
@@ -1610,15 +1571,21 @@ function rmOpen() {
     rm.layers.buses = L.layerGroup().addTo(rm.map)
     rm.map.on('click', () => { if (rm.focusBus) { rm.focusBus = null; rmDrawBuses() } })
     rmLegend()
-    let start = 'visakhapatnam'
-    try { const s = localStorage.getItem('portal-rm-area'); if (s && RM_AREAS.some(a => a.id === s)) start = s } catch {}
-    sel.value = start
-    rmSetArea(start)
-    rm.timer = setInterval(() => { if (rmActive()) rmRefresh(false) }, 30000)
+    setTimeout(() => { rm.map.invalidateSize(); if (rm.sel) rmDrawRoute(true); else rmFitArea() }, 50)
+    if (rm.f) { rmDrawNetwork(); rmDrawBuses() }
   } else {
     setTimeout(() => rm.map.invalidateSize(), 50)
-    if (rm.f && (!rm.fetchedAt || Date.now() - rm.fetchedAt > 25000)) rmRefresh(false)
   }
+  if (rm.f && (!rm.fetchedAt || Date.now() - rm.fetchedAt > 25000)) rmRefresh(false)
+}
+function rmShowBusOnMap(enc) {
+  const reg = decodeURIComponent(enc)
+  showPage('routemaps', document.querySelector('[data-nav=routemaps]'))
+  const b = rm.buses.find(x => x.registration === reg)
+  setTimeout(() => {
+    if (b && b.route_id && rm.f.routes[b.route_id] && rm.idx.byRoute[b.route_id]) rmSelectRoute(encodeURIComponent(b.route_id), null, enc)
+    rmFocusBus(reg)
+  }, 120)
 }
 function rmLegend() {
   document.getElementById('rm-legend').innerHTML = '<b>Live buses by type</b><br>' +
@@ -1627,20 +1594,22 @@ function rmLegend() {
     '<br><span style="display:inline-block;width:18px;border-top:4px solid #1B3A6B;margin-right:6px;vertical-align:3px"></span>Selected route'
 }
 function rmFitArea() {
-  const a = rm.area; if (!a) return
+  const a = rm.area; if (!a || !rm.map) return
   rm.map.fitBounds([[a.b.s, a.b.w], [a.b.n, a.b.e]])
 }
 async function rmSetArea(id) {
   const a = RM_AREAS.find(x => x.id === id); if (!a) return
   try { localStorage.setItem('portal-rm-area', id) } catch {}
   const seq = ++rm.loadSeq
-  rm.area = a; rm.sel = null; rm.vkey = null; rm.focusBus = null; rm.f = null; rm.tt = null; rm.idx = null; rm.buses = []
-  Object.values(rm.layers).forEach(l => l.clearLayers())
+  rm.area = a; rm.sel = null; rm.vkey = null; rm.focusBus = null; rm.f = null; rm.tt = null; rm.idx = null; rm.buses = []; rm.fetchedAt = null
+  document.getElementById('rm-area').value = id; document.getElementById('fleet-area').value = id
+  Object.values(rm.layers).forEach(l => l && l.clearLayers())
+  rmRenderKpis(); renderFleet(); renderDashboard(); updateBadges()
   document.getElementById('rm-list').innerHTML = '<div class="rm-empty">Loading…</div>'
   const ld = document.getElementById('rm-loading')
   ld.textContent = a.id === 'andhra-pradesh' ? 'Loading the whole-state network (about 12 MB, first time only)…' : 'Loading route data…'
   ld.classList.add('on')
-  setTimeout(() => { rm.map.invalidateSize(); rmFitArea() }, 30)
+  if (rm.map) setTimeout(() => { rm.map.invalidateSize(); rmFitArea() }, 30)
   try {
     const [sr, tr] = await Promise.all([fetch(`${RM_DATA}${id}/shapes.json`), fetch(`${RM_DATA}${id}/timetable.json`)])
     if (!sr.ok) throw new Error(`shapes.json ${sr.status}`)
@@ -1688,13 +1657,17 @@ async function rmRefresh(manual) {
     const buses = await rmFetchLive()
     if (area !== rm.area) return
     rm.buses = buses; rm.fetchedAt = Date.now()
-    document.getElementById('rm-updated').textContent = 'Updated ' + new Date().toLocaleTimeString()
+    const t = new Date().toLocaleTimeString()
+    document.getElementById('rm-updated').textContent = 'Updated ' + t
+    document.getElementById('fleet-updated').textContent = 'Updated ' + t
+    document.getElementById('sync-time').textContent = t
     if (manual) toast(`Live positions refreshed — ${buses.filter(b => b.live).length} live buses`)
   } catch (e) {
     document.getElementById('rm-updated').textContent = 'Live feed error: ' + (e.message || e)
   }
   rmRenderKpis(); rmDrawBuses()
   if (rm.sel) rmRenderDetail(); else rmRenderList()
+  renderFleet(); renderDashboard(); updateBadges()
 }
 function rmTypeOk(type) { const t = document.getElementById('rm-type').value; return !t || t === type }
 function rmRenderKpis() {
@@ -1703,10 +1676,10 @@ function rmRenderKpis() {
   const unknown = live.filter(b => !b.route_id || !rm.f?.routes[b.route_id]).length
   const set = (id, v) => { document.getElementById(id).textContent = v }
   set('rm-k-routes', rm.idx ? rm.idx.rids.length.toLocaleString('en-IN') : '—')
-  set('rm-k-live', live.length); set('rm-k-running', running.size); set('rm-k-old', old.length)
+  set('rm-k-live', rm.f ? live.length : '—'); set('rm-k-running', rm.f ? running.size : '—'); set('rm-k-old', rm.f ? old.length : '—')
   set('rm-k-running-sub', unknown ? `${unknown} live bus${unknown > 1 ? 'es' : ''} with no route in the feed` : 'with at least one live bus')
   const badge = document.getElementById('badge-routemaps')
-  badge.style.display = ''; badge.textContent = live.length
+  badge.style.display = rm.f ? '' : 'none'; badge.textContent = live.length
 }
 
 // ── map: buses ───────────────────────────────────────────────────────────────
@@ -1746,14 +1719,16 @@ function rmFocusBus(reg) {
   const b = rm.buses.find(x => x.registration === reg); if (!b) return
   rm.focusBus = reg
   if (!b.live) document.getElementById('rm-showold').checked = true
-  rmDrawBuses()
+  rmDrawBuses(); rmRenderList()
+  if (!rm.map) return
   rm.map.setView([b.lat, b.lon], Math.max(rm.map.getZoom(), 14))
   rm.markers[reg]?.openPopup()
 }
 
 // ── map: all route lines ─────────────────────────────────────────────────────
 function rmDrawNetwork() {
-  const lg = rm.layers.net; lg.clearLayers()
+  const lg = rm.layers.net; if (!lg) return
+  lg.clearLayers()
   if (!document.getElementById('rm-net').checked || !rm.f) return
   const done = new Set()
   for (const sh of Object.values(rm.f.shapes)) {
@@ -1828,7 +1803,8 @@ function rmRenderList() {
 }
 function rmShowStop(enc) {
   const s = rm.idx.stops.get(decodeURIComponent(enc)); if (!s) return
-  const lg = rm.layers.stop; lg.clearLayers()
+  const lg = rm.layers.stop; if (!lg) return
+  lg.clearLayers()
   const pts = [...s.pts.values()]
   const routes = [...s.routes].sort((a, b) => rmNum(a).localeCompare(rmNum(b), 'en', { numeric: true }))
   const html = `<div class="rm-pop"><div class="reg" style="font-size:15px">🚏 ${rmEsc(s.name)}</div><div class="mu">${routes.length} routes stop here</div>
@@ -1842,24 +1818,25 @@ function rmShowStop(enc) {
 function rmSelectRoute(encRid, encKey, encReg) {
   const rid = decodeURIComponent(encRid)
   if (!rm.f.routes[rid] || !rm.idx.byRoute[rid]) { toast('This route has no map data in the selected area.'); return }
-  rm.map.closePopup()
+  rm.map?.closePopup()
   rm.sel = rid
   const keys = rm.idx.byRoute[rid]
   rm.vkey = encKey && keys.includes(decodeURIComponent(encKey)) ? decodeURIComponent(encKey)
     : keys.slice().sort((a, b) => (rm.idx.varTrips[b] || 0) - (rm.idx.varTrips[a] || 0))[0]
   rm.focusBus = encReg ? decodeURIComponent(encReg) : null
-  rm.layers.stop.clearLayers()
+  rm.layers.stop?.clearLayers()
   rmDrawRoute(true); rmDrawBuses(); rmRenderDetail()
   if (rm.focusBus) rm.markers[rm.focusBus]?.openPopup()
 }
 function rmPickVariant(encKey) { rm.vkey = decodeURIComponent(encKey); rmDrawRoute(true); rmRenderDetail() }
 function rmClearRoute() {
   rm.sel = null; rm.vkey = null; rm.focusBus = null
-  rm.layers.route.clearLayers()
+  rm.layers.route?.clearLayers()
   rmDrawBuses(); rmRenderList()
 }
 function rmDrawRoute(fit) {
-  const lg = rm.layers.route; lg.clearLayers()
+  const lg = rm.layers.route; if (!lg) return
+  lg.clearLayers()
   const keys = rm.idx.byRoute[rm.sel] || []
   const bounds = L.latLngBounds([])
   const drawn = new Set()
