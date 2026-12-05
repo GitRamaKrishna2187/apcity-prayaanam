@@ -6,6 +6,8 @@
 <title>APCityPrayaanam — Authority Portal</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsQR/1.4.0/jsQR.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
 <style>
 /* ── Reset & base ─────────────────────────────────────────── */
@@ -180,6 +182,72 @@ body{font-family:'Inter',sans-serif;background:#E8EDF7;color:#1C2B4A;min-height:
 /* ── Search ───────────────────────────────────────────────── */
 .search-box{width:100%;padding:8px 12px;border:1.5px solid #E2E8F0;border-radius:8px;font-size:13px;outline:none;margin-bottom:14px;}
 .search-box:focus{border-color:var(--blue);}
+
+/* ── Route maps (reclaim.city network + live buses) ───────── */
+.rm-kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:14px;}
+.rm-kpis .kpi-card{padding:12px 16px;}
+.rm-kpis .kpi-value{font-size:24px;margin:2px 0 0;}
+.rm-wrap{display:grid;grid-template-columns:350px 1fr;gap:14px;height:calc(100vh - 215px);min-height:540px;}
+.rm-side{background:#fff;border-radius:12px;box-shadow:var(--shadow);display:flex;flex-direction:column;overflow:hidden;min-height:0;}
+.rm-top{padding:12px;border-bottom:1px solid #EEF2F8;display:flex;flex-direction:column;gap:8px;}
+.rm-top select,.rm-top input[type=text]{width:100%;padding:8px 10px;border:1.5px solid #E2E8F0;border-radius:8px;font-size:13px;font-family:'Inter',sans-serif;outline:none;background:#fff;}
+.rm-top select:focus,.rm-top input[type=text]:focus{border-color:var(--blue);}
+.rm-tabs{display:flex;gap:3px;background:var(--gray);border-radius:8px;padding:3px;}
+.rm-tab{flex:1;border:none;background:none;padding:6px 4px;border-radius:6px;font-size:12px;font-weight:600;color:var(--mute);cursor:pointer;font-family:'Inter',sans-serif;}
+.rm-tab.on{background:#fff;color:var(--blue);box-shadow:0 1px 3px rgba(0,0,0,.12);}
+.rm-chk{font-size:12px;color:var(--text);display:flex;align-items:center;gap:6px;cursor:pointer;}
+.rm-count{font-size:11px;color:var(--mute);padding:6px 12px;background:#FAFBFE;border-bottom:1px solid #EEF2F8;}
+.rm-list{flex:1;overflow-y:auto;min-height:0;}
+.rm-item{display:flex;gap:10px;align-items:center;padding:9px 12px;border-bottom:1px solid #F0F4FA;cursor:pointer;}
+.rm-item:hover{background:var(--gray);}
+.rm-item.on{background:var(--light);}
+.rm-badge{background:var(--blue);color:#fff;font-family:'Rajdhani',sans-serif;font-weight:700;font-size:14px;padding:2px 8px;border-radius:7px;min-width:54px;text-align:center;flex-shrink:0;}
+.rm-badge.sm{font-size:12px;min-width:44px;padding:1px 6px;}
+.rm-main{min-width:0;flex:1;}
+.rm-name{font-size:12px;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.rm-sub{font-size:11px;color:var(--mute);margin-top:1px;}
+.rm-live{color:#146B3A;font-weight:700;}
+.rm-old{color:#8A6D1F;font-weight:600;}
+.rm-empty{padding:24px 14px;text-align:center;color:var(--mute);font-size:12px;line-height:1.6;}
+.rm-back{border:none;background:var(--light);color:var(--blue);font-weight:600;font-size:12px;padding:6px 10px;border-radius:7px;cursor:pointer;align-self:flex-start;}
+.rm-det{padding:12px;}
+.rm-det h3{font-size:14px;color:var(--text);margin:6px 0 2px;line-height:1.3;}
+.rm-stats{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin:10px 0;}
+.rm-stat{background:var(--gray);border-radius:8px;padding:7px 8px;}
+.rm-stat b{display:block;font-family:'Rajdhani',sans-serif;font-size:18px;color:var(--blue);}
+.rm-stat span{font-size:10px;color:var(--mute);text-transform:uppercase;letter-spacing:.3px;}
+.rm-h4{font-size:10px;font-weight:700;color:var(--mute);text-transform:uppercase;letter-spacing:.5px;margin:12px 0 6px;}
+.rm-chips{display:flex;flex-wrap:wrap;gap:5px;}
+.rm-chip{border:1.5px solid #D5DEEC;background:#fff;border-radius:16px;padding:4px 9px;font-size:11px;cursor:pointer;color:var(--text);font-family:'Inter',sans-serif;}
+.rm-chip.on{background:var(--blue);border-color:var(--blue);color:#fff;}
+.rm-dir{font-size:11px;color:var(--text);padding:5px 0;border-bottom:1px dashed #E8EDF5;}
+.rm-stops{list-style:none;border-left:3px solid #C9D6EA;margin-left:6px;padding-left:12px;}
+.rm-stops li{font-size:12px;padding:3px 0;position:relative;display:flex;justify-content:space-between;gap:8px;cursor:pointer;}
+.rm-stops li:before{content:'';position:absolute;left:-17.5px;top:8px;width:8px;height:8px;border-radius:50%;background:#fff;border:2px solid var(--blue);}
+.rm-stops li span{color:var(--mute);font-size:11px;flex-shrink:0;}
+.rm-stops li.bus{font-weight:700;color:#146B3A;}
+.rm-stops li.bus:before{background:#34A265;border-color:#146B3A;}
+.rm-mapbox{position:relative;border-radius:12px;overflow:hidden;box-shadow:var(--shadow);background:#DDE5F0;min-height:0;}
+#rm-map{position:absolute;inset:0;}
+.rm-ctl{position:absolute;top:10px;right:10px;z-index:500;background:#fff;border-radius:10px;padding:9px 11px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:6px;}
+.rm-ctl .btn{font-size:11px;}
+.rm-legend{position:absolute;bottom:24px;left:10px;z-index:500;background:rgba(255,255,255,.96);border-radius:10px;padding:8px 11px;box-shadow:var(--shadow);font-size:11px;line-height:1.75;}
+.rm-legend b{font-size:10px;color:var(--mute);text-transform:uppercase;letter-spacing:.4px;}
+.rm-dot{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:6px;vertical-align:-1px;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.25);}
+.rm-loading{position:absolute;inset:0;z-index:700;display:none;align-items:center;justify-content:center;background:rgba(232,237,247,.75);font-weight:600;color:var(--blue);font-size:13px;}
+.rm-loading.on{display:flex;}
+.rm-bus{width:16px;height:16px;border-radius:50%;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.45);position:relative;}
+.rm-bus .hd{position:absolute;inset:-8px;pointer-events:none;}
+.rm-bus .hd:before{content:'';position:absolute;left:50%;top:0;margin-left:-4px;border-left:4px solid transparent;border-right:4px solid transparent;border-bottom:6px solid #1C2B4A;}
+.rm-bus.old{background:#fff !important;border:2px dashed #7A8BA6;box-shadow:none;}
+.rm-bus.dim{opacity:.28;}
+.rm-bus.sel{box-shadow:0 0 0 4px rgba(245,166,35,.85),0 1px 4px rgba(0,0,0,.45);}
+.rm-pop{font-family:'Inter',sans-serif;font-size:12px;min-width:200px;}
+.rm-pop .reg{font-family:'Rajdhani',sans-serif;font-size:17px;font-weight:700;color:var(--blue);}
+.rm-pop .ln{margin-top:3px;color:var(--text);}
+.rm-pop .mu{color:var(--mute);font-size:11px;}
+.rm-attr{font-size:10px;color:var(--mute);margin-top:8px;}
+@media(max-width:1100px){.rm-wrap{grid-template-columns:1fr;height:auto;}.rm-side{max-height:420px;}.rm-mapbox{height:62vh;}.rm-kpis{grid-template-columns:repeat(2,1fr);}}
 </style>
 </head>
 <body>
@@ -211,6 +279,11 @@ body{font-family:'Inter',sans-serif;background:#E8EDF7;color:#1C2B4A;min-height:
     <div class="nav-label">Overview</div>
     <button class="nav-item active" onclick="showPage('dashboard',this)">📊 Dashboard</button>
     <button class="nav-item" onclick="showPage('fleet',this)">🚌 Live Fleet <span class="nav-badge nb-green" id="badge-fleet">—</span></button>
+  </div>
+
+  <div class="nav-section">
+    <div class="nav-label">Network</div>
+    <button class="nav-item" onclick="showPage('routemaps',this)">🗺️ Route Maps <span class="nav-badge nb-green" id="badge-routemaps" style="display:none">—</span></button>
   </div>
 
   <div class="nav-section">
@@ -506,6 +579,46 @@ body{font-family:'Inter',sans-serif;background:#E8EDF7;color:#1C2B4A;min-height:
   </div>
 </div>
 
+  <!-- ROUTE MAPS (reclaim.city network + live feed) -->
+  <div class="page" id="page-routemaps">
+    <div class="rm-kpis">
+      <div class="kpi-card blue"><div class="kpi-label">Routes in area</div><div class="kpi-value" id="rm-k-routes">—</div><div class="kpi-sub" id="rm-k-routes-sub">with a timetable</div></div>
+      <div class="kpi-card green"><div class="kpi-label">Live buses</div><div class="kpi-value" id="rm-k-live">—</div><div class="kpi-sub">reported in the last 15 min</div></div>
+      <div class="kpi-card amber"><div class="kpi-label">Routes running now</div><div class="kpi-value" id="rm-k-running">—</div><div class="kpi-sub" id="rm-k-running-sub">with at least one live bus</div></div>
+      <div class="kpi-card red"><div class="kpi-label">Last seen 15–30 min</div><div class="kpi-value" id="rm-k-old">—</div><div class="kpi-sub">tracker silent, parked or trip ended</div></div>
+    </div>
+    <div class="rm-wrap">
+      <div class="rm-side">
+        <div class="rm-top">
+          <select id="rm-area" onchange="rmSetArea(this.value)"></select>
+          <input type="text" id="rm-q" placeholder="Search route no., route name, stop or bus reg." oninput="rmRenderList()">
+          <div class="rm-tabs">
+            <button class="rm-tab on" data-tab="routes" onclick="rmTab('routes')">Routes</button>
+            <button class="rm-tab" data-tab="stops" onclick="rmTab('stops')">Stops</button>
+            <button class="rm-tab" data-tab="buses" onclick="rmTab('buses')">Live buses</button>
+          </div>
+          <select id="rm-type" onchange="rmRenderList();rmDrawBuses()"><option value="">All bus types</option></select>
+          <label class="rm-chk"><input type="checkbox" id="rm-liveonly" onchange="rmRenderList()"> Only routes with a live bus</label>
+        </div>
+        <div class="rm-count" id="rm-count">—</div>
+        <div class="rm-list" id="rm-list"><div class="rm-empty">Loading…</div></div>
+      </div>
+      <div class="rm-mapbox">
+        <div id="rm-map"></div>
+        <div class="rm-ctl">
+          <label class="rm-chk"><input type="checkbox" id="rm-net" onchange="rmDrawNetwork()"> All route lines</label>
+          <label class="rm-chk"><input type="checkbox" id="rm-showold" onchange="rmDrawBuses();rmRenderKpis()"> Last-seen buses (15–30 min)</label>
+          <button class="btn btn-view" onclick="rmFitArea()">⤢ Whole area</button>
+          <button class="btn btn-view" onclick="rmRefresh(true)">↻ Refresh now</button>
+          <div class="rm-sub" id="rm-updated">—</div>
+        </div>
+        <div class="rm-legend" id="rm-legend"></div>
+        <div class="rm-loading" id="rm-loading">Loading route data…</div>
+      </div>
+    </div>
+    <div class="rm-attr">Routes, stops and live positions: <a href="https://reclaim.city" target="_blank" rel="noopener">reclaim.city</a> (ODbL 1.0, unofficial data). Visakhapatnam bus types and route numbers: Vizag Bus Map schedule (Neo2308). Map © OpenStreetMap contributors. Positions refresh every 30 s.</div>
+  </div>
+
 </div><!-- /main -->
 
 <script>
@@ -525,6 +638,7 @@ const PAGE_TITLES = {
   dashboard: 'Operations Dashboard', fleet: 'Live Fleet Tracker',
   epass: 'ePass Approval', validate: 'Pass Validator', sharing: 'Pass Sharing Signals',
   breakdown: 'Breakdown Management', occupancy: 'Occupancy Monitor',
+  routemaps: 'Route Maps — Live Network',
 }
 
 // ── Navigation ────────────────────────────────────────────────────────────────
@@ -534,6 +648,7 @@ function showPage(name, el) {
   document.getElementById('page-' + name).classList.add('active')
   document.getElementById('page-title').textContent = PAGE_TITLES[name] || name
   if (el) el.classList.add('active')
+  if (name === 'routemaps' && typeof rmOpen === 'function') rmOpen()
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -1344,6 +1459,473 @@ setInterval(() => {
   const { data } = await db.auth.getSession()
   if (data?.session) await afterSignIn()
 })()
+</script>
+
+<script>
+// ══ ROUTE MAPS ═══════════════════════════════════════════════════════════════
+// Every route of the chosen area on a map, with live buses, like findmybus.live / maps.reclaim.city.
+// Static network: public/data/<area>/shapes.json + timetable.json (same files the passenger app uses,
+// built by data-builders/). Live positions: rt_vehicle_latest (reclaim.city GTFS-RT, ingested every 30 s).
+// Live = reported in the last 15 min. Live buses are never moved by any clock or timetable logic.
+const RM_DATA = 'public/data/'
+const RM_LIVE_S = 900, RM_OLD_S = 1800
+const rmBox = (lat, lon, ext) => ({ s: lat - ext, n: lat + ext, w: lon - ext * 1.15, e: lon + ext * 1.15 })
+// keep in step with lib/cities.ts
+const RM_AREAS = [
+  { id: 'andhra-pradesh', name: 'Whole State — Andhra Pradesh', lat: 15.9, lon: 79.7, z: 7, b: { s: 12.6, n: 19.95, w: 76.7, e: 84.8 } },
+  { id: 'visakhapatnam', name: 'Visakhapatnam', lat: 17.7231, lon: 83.3012, z: 12, b: { s: 17.53, n: 18.01, w: 82.91, e: 83.53 } },
+  { id: 'vijayawada', name: 'Vijayawada', lat: 16.51, lon: 80.63, z: 12, b: rmBox(16.51, 80.63, 0.14) },
+  { id: 'guntur', name: 'Guntur', lat: 16.31, lon: 80.44, z: 12, b: rmBox(16.31, 80.44, 0.12) },
+  { id: 'tirupati', name: 'Tirupati', lat: 13.63, lon: 79.42, z: 12, b: rmBox(13.63, 79.42, 0.12) },
+  { id: 'kakinada', name: 'Kakinada', lat: 16.96, lon: 82.24, z: 12, b: rmBox(16.96, 82.24, 0.12) },
+  { id: 'rajahmundry', name: 'Rajahmundry', lat: 17.0, lon: 81.78, z: 12, b: rmBox(17.0, 81.78, 0.12) },
+  { id: 'nellore', name: 'Nellore', lat: 14.44, lon: 79.99, z: 12, b: rmBox(14.44, 79.99, 0.12) },
+  { id: 'kurnool', name: 'Kurnool', lat: 15.83, lon: 78.04, z: 12, b: rmBox(15.83, 78.04, 0.12) },
+  { id: 'anantapur', name: 'Anantapur', lat: 14.68, lon: 77.6, z: 12, b: rmBox(14.68, 77.6, 0.12) },
+  { id: 'kadapa', name: 'Kadapa', lat: 14.47, lon: 78.82, z: 12, b: rmBox(14.47, 78.82, 0.12) },
+  { id: 'eluru', name: 'Eluru', lat: 16.71, lon: 81.1, z: 12, b: rmBox(16.71, 81.1, 0.1) },
+  { id: 'ongole', name: 'Ongole', lat: 15.5, lon: 80.05, z: 12, b: rmBox(15.5, 80.05, 0.1) },
+  { id: 'srikakulam', name: 'Srikakulam', lat: 18.3, lon: 83.9, z: 12, b: rmBox(18.3, 83.9, 0.1) },
+  { id: 'vizianagaram', name: 'Vizianagaram', lat: 18.11, lon: 83.4, z: 12, b: rmBox(18.11, 83.4, 0.1) },
+  { id: 'machilipatnam', name: 'Machilipatnam', lat: 16.19, lon: 81.14, z: 12, b: rmBox(16.19, 81.14, 0.1) },
+  { id: 'chittoor', name: 'Chittoor', lat: 13.22, lon: 79.1, z: 12, b: rmBox(13.22, 79.1, 0.1) },
+]
+// colour groups for the map legend (same grouping as findmybus.live)
+const RM_CATS = [
+  { k: 'city', label: 'City Ordinary', color: '#1A7A4A' },
+  { k: 'metro', label: 'Metro Express', color: '#E67E22' },
+  { k: 'ac', label: 'AC buses', color: '#0891B2' },
+  { k: 'exp', label: 'Express / Deluxe / Luxury', color: '#C0392B' },
+  { k: 'palle', label: 'Palle Velugu', color: '#8D6E63' },
+  { k: 'other', label: 'Other / unknown', color: '#5B6572' },
+]
+function rmCat(type) {
+  const t = (type || '').toLowerCase()
+  let k = 'other'
+  if (/\bac\b|a\/c|indra|garuda|amaravat|aero/.test(t)) k = 'ac'
+  else if (t.includes('metro')) k = 'metro'
+  else if (t.includes('city')) k = 'city'
+  else if (t.includes('palle')) k = 'palle'
+  else if (/express|deluxe|luxury|saptagiri/.test(t)) k = 'exp'
+  return RM_CATS.find(c => c.k === k)
+}
+
+const rm = {
+  map: null, area: null, f: null, tt: null, buses: [], tab: 'routes', sel: null, vkey: null, focusBus: null,
+  idx: null, layers: { net: null, route: null, buses: null, stop: null }, markers: {}, timer: null, loadSeq: 0, fetchedAt: null,
+}
+
+// ── helpers ──────────────────────────────────────────────────────────────────
+const rmEsc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+const rmArg = s => `'${encodeURIComponent(s)}'`         // safe value for inline onclick
+function rmHHMM(m) {
+  if (m == null || isNaN(m)) return '—'
+  const d = Math.floor(m / 1440), x = m % 1440
+  return `${String(Math.floor(x / 60)).padStart(2, '0')}:${String(x % 60).padStart(2, '0')}${d ? ' (+1)' : ''}`
+}
+function rmAge(s) { const m = Math.floor(s / 60); return m < 1 ? 'just now' : `${m} min ago` }
+function rmDistM(aLat, aLon, bLat, bLon) {
+  const R = 6371000, r = Math.PI / 180
+  const s = Math.sin((bLat - aLat) * r / 2) ** 2 + Math.cos(aLat * r) * Math.cos(bLat * r) * Math.sin((bLon - aLon) * r / 2) ** 2
+  return 2 * R * Math.asin(Math.sqrt(s))
+}
+// encoded-polyline lines (4 decimals), see data-builders/compact.py
+function rmDecode(s) {
+  const pts = []; let i = 0, lat = 0, lon = 0
+  while (i < s.length) {
+    for (let k = 0; k < 2; k++) {
+      let r = 0, sh = 0, b
+      do { b = s.charCodeAt(i++) - 63; r |= (b & 0x1f) << sh; sh += 5 } while (b >= 0x20)
+      const v = r & 1 ? ~(r >> 1) : r >> 1
+      if (k === 0) lat += v; else lon += v
+    }
+    pts.push([lat / 1e4, lon / 1e4])
+  }
+  return pts
+}
+function rmExpand(raw) {
+  const cache = new Map()
+  const line = k => { const v = raw.lines?.[k]; if (typeof v !== 'string') return v || []; if (!cache.has(k)) cache.set(k, rmDecode(v)); return cache.get(k) }
+  const shapes = {}
+  for (const [id, sh] of Object.entries(raw.shapes)) {
+    const g = { id, r: sh.r, h: sh.h, lk: typeof sh.p === 'string' ? sh.p : null, o: sh.o || [],
+      s: sh.s.map(x => (typeof x === 'string' ? (raw.stops?.[x] || [x, 0, 0]) : x)) }
+    if (typeof sh.p === 'string') Object.defineProperty(g, 'p', { get: () => line(sh.p) }); else g.p = sh.p
+    shapes[id] = g
+  }
+  const keys = Object.keys(raw.shapes), trips = {}
+  for (const [t, v] of Object.entries(raw.trips)) trips[t] = typeof v === 'number' ? keys[v] : v
+  return { routes: raw.routes, shapes, trips, lines: raw.lines || {}, line, types: raw.types || [], attribution: raw.attribution || '' }
+}
+const rmNum = rid => { const r = rm.f?.routes[rid]; return r ? (r[3] || r[0]) : (rid || '').split('-')[0].toUpperCase() }
+const rmRouteType = rid => rm.f?.routes[rid]?.[2] || 'Other'
+const rmActive = () => document.getElementById('page-routemaps')?.classList.contains('active') && document.getElementById('gate')?.classList.contains('hidden')
+
+// ── indexes built once per area ──────────────────────────────────────────────
+function rmBuildIndex() {
+  const f = rm.f, tt = rm.tt
+  const byRoute = {}, varTrips = {}, stops = new Map(), tripType = {}, stats = {}
+  for (const sh of Object.values(f.shapes)) {
+    (byRoute[sh.r] = byRoute[sh.r] || []).push(sh.id)
+    sh.s.forEach(([name, lat, lon]) => {
+      if (!name) return
+      let e = stops.get(name)
+      if (!e) stops.set(name, (e = { name, pts: new Map(), routes: new Set() }))
+      e.pts.set(`${lat.toFixed(4)},${lon.toFixed(4)}`, [lat, lon]); e.routes.add(sh.r)
+    })
+  }
+  for (const k of Object.values(f.trips)) varTrips[k] = (varTrips[k] || 0) + 1
+  for (const [rid, r] of Object.entries(tt?.routes || {})) {
+    let n = 0, first = Infinity, last = -Infinity
+    for (const d of r.d) for (const x of d.x) { n++; first = Math.min(first, x[0]); last = Math.max(last, x[0]); tripType[x[2]] = x[3] }
+    stats[rid] = { n, first: n ? first : null, last: n ? last : null }
+  }
+  const rids = Object.keys(f.routes).filter(r => byRoute[r])
+  rm.idx = { byRoute, varTrips, stops, tripType, stats, rids }
+}
+function rmBusType(b) {
+  const ti = rm.idx?.tripType[b.trip_id]
+  const tt = rm.tt?.types || rm.f?.types || []
+  return (ti != null && ti >= 0 && tt[ti]) || (b.route_id && rm.f?.routes[b.route_id] ? rmRouteType(b.route_id) : 'Other')
+}
+function rmNearStop(b) {
+  const key = b.trip_id && rm.f.trips[b.trip_id]
+  let cand = key ? rm.f.shapes[key].s : []
+  if (!cand.length && b.route_id && rm.idx.byRoute[b.route_id]) cand = rm.idx.byRoute[b.route_id].flatMap(k => rm.f.shapes[k].s)
+  let best = null
+  for (const s of cand) { const d = rmDistM(b.lat, b.lon, s[1], s[2]); if (!best || d < best.m) best = { name: s[0], m: d } }
+  return best && best.m < 3000 ? best : null
+}
+
+// ── open / area ──────────────────────────────────────────────────────────────
+function rmOpen() {
+  if (!rm.map) {
+    const sel = document.getElementById('rm-area')
+    sel.innerHTML = RM_AREAS.map(a => `<option value="${a.id}">${rmEsc(a.name)}</option>`).join('')
+    rm.map = L.map('rm-map', { preferCanvas: true, zoomControl: true }).setView([17.7231, 83.3012], 12)
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · routes & live: reclaim.city (ODbL)' }).addTo(rm.map)
+    rm.layers.net = L.layerGroup().addTo(rm.map)
+    rm.layers.route = L.layerGroup().addTo(rm.map)
+    rm.layers.stop = L.layerGroup().addTo(rm.map)
+    rm.layers.buses = L.layerGroup().addTo(rm.map)
+    rm.map.on('click', () => { if (rm.focusBus) { rm.focusBus = null; rmDrawBuses() } })
+    rmLegend()
+    let start = 'visakhapatnam'
+    try { const s = localStorage.getItem('portal-rm-area'); if (s && RM_AREAS.some(a => a.id === s)) start = s } catch {}
+    sel.value = start
+    rmSetArea(start)
+    rm.timer = setInterval(() => { if (rmActive()) rmRefresh(false) }, 30000)
+  } else {
+    setTimeout(() => rm.map.invalidateSize(), 50)
+    if (rm.f && (!rm.fetchedAt || Date.now() - rm.fetchedAt > 25000)) rmRefresh(false)
+  }
+}
+function rmLegend() {
+  document.getElementById('rm-legend').innerHTML = '<b>Live buses by type</b><br>' +
+    RM_CATS.map(c => `<span class="rm-dot" style="background:${c.color}"></span>${c.label}`).join('<br>') +
+    '<br><span class="rm-dot" style="background:#fff;border:2px dashed #7A8BA6;box-shadow:none"></span>Last seen 15–30 min' +
+    '<br><span style="display:inline-block;width:18px;border-top:4px solid #1B3A6B;margin-right:6px;vertical-align:3px"></span>Selected route'
+}
+function rmFitArea() {
+  const a = rm.area; if (!a) return
+  rm.map.fitBounds([[a.b.s, a.b.w], [a.b.n, a.b.e]])
+}
+async function rmSetArea(id) {
+  const a = RM_AREAS.find(x => x.id === id); if (!a) return
+  try { localStorage.setItem('portal-rm-area', id) } catch {}
+  const seq = ++rm.loadSeq
+  rm.area = a; rm.sel = null; rm.vkey = null; rm.focusBus = null; rm.f = null; rm.tt = null; rm.idx = null; rm.buses = []
+  Object.values(rm.layers).forEach(l => l.clearLayers())
+  document.getElementById('rm-list').innerHTML = '<div class="rm-empty">Loading…</div>'
+  const ld = document.getElementById('rm-loading')
+  ld.textContent = a.id === 'andhra-pradesh' ? 'Loading the whole-state network (about 12 MB, first time only)…' : 'Loading route data…'
+  ld.classList.add('on')
+  setTimeout(() => { rm.map.invalidateSize(); rmFitArea() }, 30)
+  try {
+    const [sr, tr] = await Promise.all([fetch(`${RM_DATA}${id}/shapes.json`), fetch(`${RM_DATA}${id}/timetable.json`)])
+    if (!sr.ok) throw new Error(`shapes.json ${sr.status}`)
+    const raw = await sr.json(), tt = tr.ok ? await tr.json() : null
+    if (seq !== rm.loadSeq) return
+    rm.f = rmExpand(raw); rm.tt = tt
+    rmBuildIndex()
+    const types = {}
+    rm.idx.rids.forEach(r => { const t = rmRouteType(r); types[t] = (types[t] || 0) + 1 })
+    document.getElementById('rm-type').innerHTML = '<option value="">All bus types</option>' +
+      Object.keys(types).sort().map(t => `<option value="${rmEsc(t)}">${rmEsc(t)} (${types[t]})</option>`).join('')
+    if (document.getElementById('rm-net').checked) rmDrawNetwork()
+    await rmRefresh(false)
+  } catch (e) {
+    if (seq !== rm.loadSeq) return
+    document.getElementById('rm-list').innerHTML = `<div class="rm-empty">Could not load route data for ${rmEsc(a.name)}.<br>${rmEsc(e.message || e)}</div>`
+  } finally {
+    if (seq === rm.loadSeq) ld.classList.remove('on')
+  }
+}
+
+// ── live feed ────────────────────────────────────────────────────────────────
+async function rmFetchLive() {
+  const a = rm.area, cutoff = new Date(Date.now() - RM_OLD_S * 1000).toISOString()
+  const out = []
+  for (let page = 0; page < 5; page++) {      // the API returns at most 1000 rows per call
+    const { data, error } = await db.from('rt_vehicle_latest')
+      .select('registration,lat,lon,heading,speed_kmph,feed_ts,route_id,trip_id,depot')
+      .gte('feed_ts', cutoff).gte('lat', a.b.s).lte('lat', a.b.n).gte('lon', a.b.w).lte('lon', a.b.e)
+      .order('feed_ts', { ascending: false }).range(page * 1000, page * 1000 + 999)
+    if (error) throw error
+    out.push(...(data || []))
+    if (!data || data.length < 1000) break
+  }
+  const now = Date.now(), seen = new Set()
+  return out.filter(r => r.lat != null && r.lon != null && !seen.has(r.registration) && seen.add(r.registration)).map(r => {
+    const age = Math.max(0, (now - new Date(r.feed_ts).getTime()) / 1000)
+    return { ...r, age, live: age < RM_LIVE_S }
+  }).filter(b => b.age < RM_OLD_S)
+}
+async function rmRefresh(manual) {
+  if (!rm.f) return
+  const area = rm.area
+  try {
+    const buses = await rmFetchLive()
+    if (area !== rm.area) return
+    rm.buses = buses; rm.fetchedAt = Date.now()
+    document.getElementById('rm-updated').textContent = 'Updated ' + new Date().toLocaleTimeString()
+    if (manual) toast(`Live positions refreshed — ${buses.filter(b => b.live).length} live buses`)
+  } catch (e) {
+    document.getElementById('rm-updated').textContent = 'Live feed error: ' + (e.message || e)
+  }
+  rmRenderKpis(); rmDrawBuses()
+  if (rm.sel) rmRenderDetail(); else rmRenderList()
+}
+function rmTypeOk(type) { const t = document.getElementById('rm-type').value; return !t || t === type }
+function rmRenderKpis() {
+  const live = rm.buses.filter(b => b.live), old = rm.buses.filter(b => !b.live)
+  const running = new Set(live.filter(b => b.route_id && rm.f?.routes[b.route_id]).map(b => b.route_id))
+  const unknown = live.filter(b => !b.route_id || !rm.f?.routes[b.route_id]).length
+  const set = (id, v) => { document.getElementById(id).textContent = v }
+  set('rm-k-routes', rm.idx ? rm.idx.rids.length.toLocaleString('en-IN') : '—')
+  set('rm-k-live', live.length); set('rm-k-running', running.size); set('rm-k-old', old.length)
+  set('rm-k-running-sub', unknown ? `${unknown} live bus${unknown > 1 ? 'es' : ''} with no route in the feed` : 'with at least one live bus')
+  const badge = document.getElementById('badge-routemaps')
+  badge.style.display = ''; badge.textContent = live.length
+}
+
+// ── map: buses ───────────────────────────────────────────────────────────────
+function rmBusIcon(b, cls) {
+  const c = rmCat(rmBusType(b)).color
+  const hd = b.live && b.heading != null && (b.speed_kmph ?? 0) > 2 ? `<div class="hd" style="transform:rotate(${Math.round(b.heading)}deg)"></div>` : ''
+  return L.divIcon({ className: '', iconSize: [16, 16], iconAnchor: [8, 8], html: `<div class="rm-bus ${b.live ? '' : 'old'} ${cls}" style="background:${c}">${hd}</div>` })
+}
+function rmBusPopup(b) {
+  const known = b.route_id && rm.f.routes[b.route_id]
+  const r = known ? rm.f.routes[b.route_id] : null
+  const near = rmNearStop(b)
+  return `<div class="rm-pop"><div class="reg">${rmEsc(b.registration)}</div>
+    <div class="ln">${known ? `<span class="rm-badge sm">${rmEsc(rmNum(b.route_id))}</span> ${rmEsc(r[1] || r[0])}` : `<span class="mu">Route ${rmEsc(b.route_id || 'not reported by the feed')}</span>`}</div>
+    <div class="ln">${rmEsc(rmBusType(b))}${b.depot ? ' · ' + rmEsc(b.depot) + ' depot' : ''}</div>
+    <div class="ln">${b.live ? `<span class="rm-live">● Live</span>` : `<span class="rm-old">Last seen</span>`} · ${rmAge(b.age)}${b.speed_kmph != null ? ` · ${Math.round(b.speed_kmph)} km/h` : ''}</div>
+    ${near ? `<div class="ln mu">Near ${rmEsc(near.name)} (${near.m < 1000 ? Math.round(near.m) + ' m' : (near.m / 1000).toFixed(1) + ' km'})</div>` : ''}
+    ${known && rm.sel !== b.route_id ? `<div style="margin-top:7px"><button class="btn btn-primary" onclick="rmSelectRoute(${rmArg(b.route_id)}, null, ${rmArg(b.registration)})">Show this route</button></div>` : ''}</div>`
+}
+function rmDrawBuses() {
+  const lg = rm.layers.buses; if (!lg || !rm.f) return
+  lg.clearLayers(); rm.markers = {}
+  const showOld = document.getElementById('rm-showold').checked
+  for (const b of rm.buses) {
+    if (!b.live && !showOld) continue
+    const onSel = rm.sel && b.route_id === rm.sel
+    if (!onSel && !rmTypeOk(rmBusType(b))) continue
+    const cls = rm.focusBus === b.registration ? 'sel' : rm.sel && !onSel ? 'dim' : ''
+    const m = L.marker([b.lat, b.lon], { icon: rmBusIcon(b, cls), zIndexOffset: onSel ? 1000 : b.live ? 500 : 0, keyboard: false })
+      .bindPopup(() => rmBusPopup(b), { maxWidth: 280 })
+      .bindTooltip(`${rmEsc(b.registration)} · ${rmEsc(rmNum(b.route_id))}`, { direction: 'top', offset: [0, -8] })
+    m.on('click', () => { rm.focusBus = b.registration })
+    m.addTo(lg); rm.markers[b.registration] = m
+  }
+}
+function rmFocusBus(reg) {
+  const b = rm.buses.find(x => x.registration === reg); if (!b) return
+  rm.focusBus = reg
+  if (!b.live) document.getElementById('rm-showold').checked = true
+  rmDrawBuses()
+  rm.map.setView([b.lat, b.lon], Math.max(rm.map.getZoom(), 14))
+  rm.markers[reg]?.openPopup()
+}
+
+// ── map: all route lines ─────────────────────────────────────────────────────
+function rmDrawNetwork() {
+  const lg = rm.layers.net; lg.clearLayers()
+  if (!document.getElementById('rm-net').checked || !rm.f) return
+  const done = new Set()
+  for (const sh of Object.values(rm.f.shapes)) {
+    const key = sh.lk || sh.id
+    if (done.has(key)) continue
+    done.add(key)
+    const p = sh.p; if (p.length < 2) continue
+    L.polyline(p, { color: rmCat(rmRouteType(sh.r)).color, weight: 2, opacity: 0.35, interactive: true })
+      .bindTooltip(`${rmEsc(rmNum(sh.r))} · ${rmEsc(rm.f.routes[sh.r]?.[1] || '')}`, { sticky: true })
+      .on('click', e => { L.DomEvent.stopPropagation(e); rmSelectRoute(encodeURIComponent(sh.r), encodeURIComponent(sh.id)) })
+      .addTo(lg)
+  }
+}
+
+// ── side panel: lists ────────────────────────────────────────────────────────
+function rmTab(t) {
+  rm.tab = t
+  document.querySelectorAll('.rm-tab').forEach(b => b.classList.toggle('on', b.dataset.tab === t))
+  if (rm.sel) rmClearRoute(); else rmRenderList()
+}
+function rmLiveByRoute() {
+  const m = {}
+  rm.buses.forEach(b => { if (b.live && b.route_id) m[b.route_id] = (m[b.route_id] || 0) + 1 })
+  return m
+}
+function rmRenderList() {
+  if (rm.sel) return
+  const list = document.getElementById('rm-list'), cnt = document.getElementById('rm-count')
+  if (!rm.f) { list.innerHTML = '<div class="rm-empty">Loading…</div>'; return }
+  const q = document.getElementById('rm-q').value.trim().toLowerCase()
+  const LIMIT = 300
+  if (rm.tab === 'routes') {
+    const live = rmLiveByRoute(), only = document.getElementById('rm-liveonly').checked
+    let rows = rm.idx.rids.filter(rid => {
+      const r = rm.f.routes[rid]
+      if (!rmTypeOk(r[2])) return false
+      if (only && !live[rid]) return false
+      if (!q) return true
+      return [r[0], r[1], r[3] || '', rm.tt?.routes[rid]?.s || ''].some(x => x.toLowerCase().includes(q))
+    })
+    rows.sort((a, b) => (live[b] || 0) - (live[a] || 0) || rmNum(a).localeCompare(rmNum(b), 'en', { numeric: true }))
+    cnt.textContent = `${rows.length.toLocaleString('en-IN')} route${rows.length === 1 ? '' : 's'}${rows.length > LIMIT ? ` · showing first ${LIMIT}, search to narrow` : ''} · live routes first`
+    list.innerHTML = rows.length ? rows.slice(0, LIMIT).map(rid => {
+      const r = rm.f.routes[rid], st = rm.idx.stats[rid]
+      return `<div class="rm-item" onclick="rmSelectRoute(${rmArg(rid)})">
+        <div class="rm-badge" style="background:${rmCat(r[2]).color}">${rmEsc(rmNum(rid))}</div>
+        <div class="rm-main"><div class="rm-name">${rmEsc(r[1] || r[0])}</div>
+        <div class="rm-sub">${r[3] ? rmEsc(r[0]) + ' · ' : ''}${rmEsc(r[2])}${st ? ` · ${st.n} trips/day` : ''}${live[rid] ? ` · <span class="rm-live">● ${live[rid]} live</span>` : ''}</div></div></div>`
+    }).join('') : '<div class="rm-empty">No route matches.</div>'
+  } else if (rm.tab === 'stops') {
+    if (q.length < 2) { cnt.textContent = `${rm.idx.stops.size.toLocaleString('en-IN')} stops`; list.innerHTML = '<div class="rm-empty">Type at least 2 letters of a stop name.</div>'; return }
+    const rows = [...rm.idx.stops.values()].filter(s => s.name.toLowerCase().includes(q))
+      .sort((a, b) => (a.name.toLowerCase().startsWith(q) ? 0 : 1) - (b.name.toLowerCase().startsWith(q) ? 0 : 1) || b.routes.size - a.routes.size)
+    cnt.textContent = `${rows.length} stop name${rows.length === 1 ? '' : 's'}`
+    list.innerHTML = rows.length ? rows.slice(0, LIMIT).map(s => `<div class="rm-item" onclick="rmShowStop(${rmArg(s.name)})">
+        <div class="rm-main"><div class="rm-name">🚏 ${rmEsc(s.name)}</div><div class="rm-sub">${s.routes.size} route${s.routes.size === 1 ? '' : 's'}${s.pts.size > 1 ? ` · ${s.pts.size} locations` : ''}</div></div></div>`).join('')
+      : '<div class="rm-empty">No stop matches.</div>'
+  } else {
+    const showOld = document.getElementById('rm-showold').checked
+    const rows = rm.buses.filter(b => (b.live || showOld) && rmTypeOk(rmBusType(b)) && (!q ||
+      [b.registration, b.route_id || '', rmNum(b.route_id), rm.f.routes[b.route_id]?.[1] || ''].some(x => x.toLowerCase().includes(q))))
+      .sort((a, b) => a.age - b.age)
+    cnt.textContent = `${rows.length} bus${rows.length === 1 ? '' : 'es'}${showOld ? ' (live and last seen)' : ' live'}`
+    list.innerHTML = rows.length ? rows.slice(0, LIMIT).map(b => {
+      const known = b.route_id && rm.f.routes[b.route_id]
+      return `<div class="rm-item${rm.focusBus === b.registration ? ' on' : ''}" onclick="rmFocusBus(decodeURIComponent(${rmArg(b.registration)}))">
+        <div class="rm-badge sm" style="background:${b.live ? rmCat(rmBusType(b)).color : '#9AA6B8'}">${rmEsc(rmNum(b.route_id) || '—')}</div>
+        <div class="rm-main"><div class="rm-name">${rmEsc(b.registration)}</div>
+        <div class="rm-sub">${known ? rmEsc(rm.f.routes[b.route_id][1]) + ' · ' : ''}${b.live ? '<span class="rm-live">● live</span>' : '<span class="rm-old">last seen</span>'} ${rmAge(b.age)}${b.speed_kmph != null ? ` · ${Math.round(b.speed_kmph)} km/h` : ''}</div></div></div>`
+    }).join('') : '<div class="rm-empty">No bus in this area right now.</div>'
+  }
+}
+function rmShowStop(enc) {
+  const s = rm.idx.stops.get(decodeURIComponent(enc)); if (!s) return
+  const lg = rm.layers.stop; lg.clearLayers()
+  const pts = [...s.pts.values()]
+  const routes = [...s.routes].sort((a, b) => rmNum(a).localeCompare(rmNum(b), 'en', { numeric: true }))
+  const html = `<div class="rm-pop"><div class="reg" style="font-size:15px">🚏 ${rmEsc(s.name)}</div><div class="mu">${routes.length} routes stop here</div>
+    <div style="margin-top:6px;max-height:160px;overflow:auto">${routes.map(r => `<div style="margin:3px 0;cursor:pointer" onclick="rmSelectRoute(${rmArg(r)})"><span class="rm-badge sm">${rmEsc(rmNum(r))}</span> ${rmEsc(rm.f.routes[r]?.[1] || '')}</div>`).join('')}</div></div>`
+  pts.forEach(p => L.circleMarker(p, { radius: 8, color: '#F5A623', weight: 3, fillColor: '#fff', fillOpacity: 1 }).bindPopup(html, { maxWidth: 300 }).addTo(lg))
+  if (pts.length === 1) rm.map.setView(pts[0], Math.max(rm.map.getZoom(), 15)); else rm.map.fitBounds(pts, { padding: [40, 40], maxZoom: 15 })
+  lg.getLayers()[0]?.openPopup()
+}
+
+// ── route detail ─────────────────────────────────────────────────────────────
+function rmSelectRoute(encRid, encKey, encReg) {
+  const rid = decodeURIComponent(encRid)
+  if (!rm.f.routes[rid] || !rm.idx.byRoute[rid]) { toast('This route has no map data in the selected area.'); return }
+  rm.map.closePopup()
+  rm.sel = rid
+  const keys = rm.idx.byRoute[rid]
+  rm.vkey = encKey && keys.includes(decodeURIComponent(encKey)) ? decodeURIComponent(encKey)
+    : keys.slice().sort((a, b) => (rm.idx.varTrips[b] || 0) - (rm.idx.varTrips[a] || 0))[0]
+  rm.focusBus = encReg ? decodeURIComponent(encReg) : null
+  rm.layers.stop.clearLayers()
+  rmDrawRoute(true); rmDrawBuses(); rmRenderDetail()
+  if (rm.focusBus) rm.markers[rm.focusBus]?.openPopup()
+}
+function rmPickVariant(encKey) { rm.vkey = decodeURIComponent(encKey); rmDrawRoute(true); rmRenderDetail() }
+function rmClearRoute() {
+  rm.sel = null; rm.vkey = null; rm.focusBus = null
+  rm.layers.route.clearLayers()
+  rmDrawBuses(); rmRenderList()
+}
+function rmDrawRoute(fit) {
+  const lg = rm.layers.route; lg.clearLayers()
+  const keys = rm.idx.byRoute[rm.sel] || []
+  const bounds = L.latLngBounds([])
+  const drawn = new Set()
+  for (const k of keys) {
+    if (k === rm.vkey) continue
+    const sh = rm.f.shapes[k], lk = sh.lk || k
+    if (drawn.has(lk) || sh.p.length < 2) continue
+    drawn.add(lk)
+    L.polyline(sh.p, { color: '#8FA9D3', weight: 4, opacity: 0.75 }).on('click', e => { L.DomEvent.stopPropagation(e); rmPickVariant(encodeURIComponent(k)) }).addTo(lg)
+    sh.p.forEach(p => bounds.extend(p))
+  }
+  const v = rm.f.shapes[rm.vkey]
+  if (v) {
+    const path = v.p.length > 1 ? v.p : v.s.map(s => [s[1], s[2]])
+    L.polyline(path, { color: '#1B3A6B', weight: 6, opacity: 0.9 }).addTo(lg)
+    path.forEach(p => bounds.extend(p))
+    v.s.forEach((s, i) => {
+      const end = i === 0 || i === v.s.length - 1
+      L.circleMarker([s[1], s[2]], { radius: end ? 7 : 4.5, color: i === 0 ? '#1A7A4A' : end ? '#C0392B' : '#1B3A6B', weight: 2.5, fillColor: '#fff', fillOpacity: 1 })
+        .bindTooltip(`${i + 1}. ${rmEsc(s[0])}${v.o[i] != null ? ` · ~+${v.o[i]} min` : ''}`, { direction: 'top' }).addTo(lg)
+      bounds.extend([s[1], s[2]])
+    })
+  }
+  if (fit && bounds.isValid()) rm.map.fitBounds(bounds, { padding: [40, 40], maxZoom: 15 })
+}
+function rmRenderDetail() {
+  const rid = rm.sel, r = rm.f.routes[rid]
+  const st = rm.idx.stats[rid], tr = rm.tt?.routes[rid]
+  const keys = rm.idx.byRoute[rid]
+  const buses = rm.buses.filter(b => b.route_id === rid && (b.live || document.getElementById('rm-showold').checked)).sort((a, b) => a.age - b.age)
+  const v = rm.f.shapes[rm.vkey]
+  // which stop each bus on the selected variant is nearest to
+  const busAt = {}
+  if (v) buses.forEach(b => {
+    let bi = -1, bd = Infinity
+    v.s.forEach((s, i) => { const d = rmDistM(b.lat, b.lon, s[1], s[2]); if (d < bd) { bd = d; bi = i } })
+    if (bi >= 0 && bd < 1500) (busAt[bi] = busAt[bi] || []).push(b.registration)
+  })
+  const sortedKeys = keys.slice().sort((a, b) => (rm.idx.varTrips[b] || 0) - (rm.idx.varTrips[a] || 0))
+  document.getElementById('rm-count').textContent = `Route detail · ${rm.area.name}`
+  document.getElementById('rm-list').innerHTML = `<div class="rm-det">
+    <button class="rm-back" onclick="rmClearRoute()">← All ${rm.tab === 'routes' ? 'routes' : rm.tab}</button>
+    <div style="display:flex;gap:10px;align-items:center;margin-top:10px">
+      <div class="rm-badge" style="font-size:20px;background:${rmCat(r[2]).color}">${rmEsc(rmNum(rid))}</div>
+      <div class="rm-main"><div class="rm-sub">${r[3] ? 'Feed code ' + rmEsc(r[0]) + ' · ' : ''}${rmEsc(r[2])}</div></div>
+    </div>
+    <h3>${rmEsc(r[1] || r[0])}</h3>
+    <div class="rm-stats">
+      <div class="rm-stat"><b>${buses.filter(b => b.live).length}</b><span>Live now</span></div>
+      <div class="rm-stat"><b>${st ? st.n : '—'}</b><span>Trips / day</span></div>
+      <div class="rm-stat"><b>${keys.length}</b><span>Variants</span></div>
+    </div>
+    ${st && st.n ? `<div class="rm-sub">First departure ${rmHHMM(st.first)} · last ${rmHHMM(st.last)} (scheduled, all days)</div>` : ''}
+    ${tr ? `<div class="rm-h4">Directions (scheduled)</div>${tr.d.map(d => {
+      const deps = d.x.map(x => x[0]); return `<div class="rm-dir"><b>${rmEsc(d.f)}</b> → <b>${rmEsc(d.t)}</b><br><span class="rm-sub">${d.x.length} trips · ${rmHHMM(Math.min(...deps))}–${rmHHMM(Math.max(...deps))}</span></div>` }).join('')}` : ''}
+    <div class="rm-h4">Live buses on this route</div>
+    ${buses.length ? buses.map(b => { const n = rmNearStop(b); return `<div class="rm-item" style="padding:7px 4px" onclick="rmFocusBus(decodeURIComponent(${rmArg(b.registration)}))">
+        <div class="rm-main"><div class="rm-name">${b.live ? '<span class="rm-live">●</span>' : '<span class="rm-old">○</span>'} ${rmEsc(b.registration)}</div>
+        <div class="rm-sub">${b.live ? '' : 'last seen '}${rmAge(b.age)}${b.speed_kmph != null ? ` · ${Math.round(b.speed_kmph)} km/h` : ''}${n ? ` · near ${rmEsc(n.name)}` : ''}</div></div></div>` }).join('')
+      : '<div class="rm-sub">No bus on this route has reported in the last 15 minutes.</div>'}
+    <div class="rm-h4">Route variant shown on the map</div>
+    <div class="rm-chips">${sortedKeys.map(k => { const s = rm.f.shapes[k]; return `<button class="rm-chip${k === rm.vkey ? ' on' : ''}" onclick="rmPickVariant(${rmArg(k)})">→ ${rmEsc(s.h)} · ${s.s.length} stops · ${rm.idx.varTrips[k] || 0} trips</button>` }).join('')}</div>
+    ${v ? `<div class="rm-h4">Stops (${v.s.length}) · ~ minutes after departure</div>
+    <ul class="rm-stops">${v.s.map((s, i) => `<li class="${busAt[i] ? 'bus' : ''}" onclick="rm.map.setView([${s[1]},${s[2]}],16)" title="${busAt[i] ? 'Bus near this stop: ' + rmEsc(busAt[i].join(', ')) : ''}">${i + 1}. ${rmEsc(s[0])}${busAt[i] ? ' 🚌' : ''}<span>${v.o[i] != null ? '+' + v.o[i] : ''}</span></li>`).join('')}</ul>` : ''}
+  </div>`
+}
 </script>
 </body>
 </html>
