@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import { useLang } from '../i18n/LanguageContext'
 import { supabase } from '../lib/supabase'
 import { QRCode, useRotatingCode, CodeExpiryBar, loadCred, saveCred } from '../lib/credential'
+import { renderIdCard, saveBlob, type CardImages } from '../lib/idCardImage'
 import type { Cred } from '../lib/credential'
 
 // ── Pass ID generator ─
@@ -377,6 +378,95 @@ function PassIdCard({ pass }: { pass: any }) {
   )
 }
 
+// ══════════════════════════════════════════════════════════════════════════════
+// DOWNLOAD ID CARD — saves the front and back as two PNG images for offline use.
+// The live QR is not in the images (it changes every 30 s and would fail a scan).
+// ══════════════════════════════════════════════════════════════════════════════
+function DownloadCardSheet({ pass, onClose }: { pass: any; onClose: () => void }) {
+  const [imgs, setImgs] = useState<CardImages | null>(null)
+  const [urls, setUrls] = useState<{ front: string; back: string } | null>(null)
+  const [err, setErr] = useState('')
+  const [note, setNote] = useState('')
+  const type = PASS_LABEL[pass.pass_type] || PASS_LABEL.monthly
+  const base = `APCityPrayaanam-ePass-${pass.pass_id}`
+
+  useEffect(() => {
+    let alive = true, made: { front: string; back: string } | null = null
+    renderIdCard(pass, type).then(r => {
+      if (!alive) return
+      made = { front: URL.createObjectURL(r.front), back: URL.createObjectURL(r.back) }
+      setImgs(r); setUrls(made)
+    }).catch(e => alive && setErr(e?.message || 'Could not create the card images.'))
+    return () => { alive = false; if (made) { URL.revokeObjectURL(made.front); URL.revokeObjectURL(made.back) } }
+  }, [pass.pass_id])
+
+  const files = () => imgs ? [
+    new File([imgs.front], `${base}-front.png`, { type: 'image/png' }),
+    new File([imgs.back], `${base}-back.png`, { type: 'image/png' }),
+  ] : []
+  const canShare = typeof navigator !== 'undefined' && !!navigator.canShare && imgs && navigator.canShare({ files: files() })
+
+  const saveBoth = () => {
+    if (!imgs) return
+    saveBlob(imgs.front, `${base}-front.png`)
+    setTimeout(() => saveBlob(imgs.back, `${base}-back.png`), 700)   // some browsers drop a second download fired at once
+    setNote('Two images saved: front and back. If only one appears, use the buttons under each image.')
+  }
+  const share = async () => {
+    try { await navigator.share({ files: files(), title: 'My APSRTC ePass ID card' }) } catch { /* closed by user */ }
+  }
+
+  const btn: CSSProperties = {
+    border: '1.5px solid var(--blue)', background: 'white', color: 'var(--blue)', borderRadius: 8,
+    padding: '7px 10px', fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit',
+  }
+  return (
+    <div onClick={onClose} style={{
+      position: 'fixed', inset: 0, background: 'rgba(13,27,52,0.55)', zIndex: 2000,
+      display: 'flex', alignItems: 'flex-end', justifyContent: 'center',
+    }}>
+      <div onClick={e => e.stopPropagation()} role="dialog" aria-label="Download ID card" style={{
+        background: 'white', width: '100%', maxWidth: 480, maxHeight: '92dvh', overflowY: 'auto',
+        borderRadius: '16px 16px 0 0', padding: '14px 14px 20px',
+      }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+          <div>
+            <div style={{ fontFamily: 'Rajdhani,sans-serif', fontSize: 18, fontWeight: 700, color: 'var(--blue)' }}>Download ID Card</div>
+            <div style={{ fontSize: 10, color: 'var(--mute)' }}>ఐడీ కార్డు డౌన్‌లోడ్ · front and back as two images</div>
+          </div>
+          <button onClick={onClose} aria-label="Close" style={{ border: 'none', background: 'var(--light)', borderRadius: 16, width: 30, height: 30, fontSize: 16, cursor: 'pointer', color: 'var(--blue)' }}>✕</button>
+        </div>
+        <div style={{ background: '#FFF8E6', border: '1px solid #F5D58A', borderRadius: 8, padding: '8px 10px', fontSize: 11, lineHeight: 1.5, color: '#6B4E00', marginBottom: 10 }}>
+          Use these images when you have no internet: the conductor checks your photo, name and validity.
+          The QR is not included because it changes every 30 seconds. When you are online, show the live QR in the app.
+        </div>
+        {err && <div style={{ color: 'var(--red)', fontSize: 12, marginBottom: 8 }}>⚠ {err}</div>}
+        {!urls && !err && <div style={{ textAlign: 'center', padding: 30, color: 'var(--mute)', fontSize: 12 }}>Preparing your card images…</div>}
+        {urls && (
+          <>
+            {imgs?.photoMissing && <div style={{ color: 'var(--red)', fontSize: 11, marginBottom: 8 }}>⚠ Your photo could not be loaded, so the images show a blank photo box. Try again when online.</div>}
+            {([['front', 'Front · ముందు వైపు'], ['back', 'Back · వెనుక వైపు']] as const).map(([k, label]) => (
+              <div key={k} style={{ marginBottom: 12 }}>
+                <img src={urls[k]} alt={`ID card ${k}`} style={{ width: '100%', borderRadius: 8, display: 'block' }} />
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 6 }}>
+                  <span style={{ fontSize: 11, color: 'var(--mute)', fontWeight: 600 }}>{label}</span>
+                  <button style={btn} onClick={() => saveBlob(imgs![k], `${base}-${k}.png`)}>⬇ Save {k}</button>
+                </div>
+              </div>
+            ))}
+            <button className="btn-teal" onClick={saveBoth}>⬇ SAVE BOTH IMAGES</button>
+            {canShare && <button style={{ ...btn, width: '100%', marginTop: 8, padding: 11 }} onClick={share}>📤 Share / save to Photos</button>}
+            {note && <div style={{ fontSize: 11, color: 'var(--green)', marginTop: 8, textAlign: 'center' }}>{note}</div>}
+            <div style={{ fontSize: 10, color: 'var(--mute)', marginTop: 8, textAlign: 'center' }}>
+              You can also press and hold an image to save it to your gallery.
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  )
+}
+
 function Field({ labelEn, labelTe, value, big, danger }: {
   labelEn: string; labelTe: string; value: string; big?: boolean; danger?: boolean
 }) {
@@ -452,6 +542,7 @@ export default function EPass() {
   const [screen, setScreen] = useState<Screen>('view')
   const [submittedPassId, setSubmittedPassId] = useState<string>('')
   const [existingPass, setExistingPass] = useState<any>(null)
+  const [showDownload, setShowDownload] = useState(false)
   const [loading, setLoading] = useState(true)
   const [passStatus, setPassStatus] = useState<'pending'|'active'|'rejected'>('pending')
   const [approvedAt, setApprovedAt] = useState<string>('')
@@ -1176,7 +1267,15 @@ export default function EPass() {
 
         {existingPass ? (
           <>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', margin: '12px 14px -6px' }}>
+              <button onClick={() => setShowDownload(true)} style={{
+                border: '1.5px solid var(--blue)', background: 'white', color: 'var(--blue)',
+                borderRadius: 16, padding: '5px 12px', fontSize: 11, fontWeight: 700, cursor: 'pointer',
+                fontFamily: 'inherit', display: 'flex', alignItems: 'center', gap: 5,
+              }}>⬇ Download ID Card</button>
+            </div>
             <PassIdCard pass={existingPass} />
+            {showDownload && <DownloadCardSheet pass={existingPass} onClose={() => setShowDownload(false)} />}
             <div style={{ textAlign: 'center', fontSize: 11, color: 'var(--mute)', margin: '-4px 14px 14px' }}>
               Tap the card to see zone, date of birth and conditions of use.
             </div>
