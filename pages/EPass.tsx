@@ -396,7 +396,7 @@ function DownloadCardSheet({ pass, onClose }: { pass: any; onClose: () => void }
       if (!alive) return
       made = { front: URL.createObjectURL(r.front), back: URL.createObjectURL(r.back) }
       setImgs(r); setUrls(made)
-    }).catch(e => alive && setErr(e?.message || 'Could not create the card images.'))
+    }).catch(() => alive && setErr('Could not create the ID card with its QR code, so no card was made. Please try again.'))
     return () => { alive = false; if (made) { URL.revokeObjectURL(made.front); URL.revokeObjectURL(made.back) } }
   }, [pass.pass_id])
 
@@ -432,18 +432,23 @@ function DownloadCardSheet({ pass, onClose }: { pass: any; onClose: () => void }
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
           <div>
             <div style={{ fontFamily: 'Rajdhani,sans-serif', fontSize: 18, fontWeight: 700, color: 'var(--blue)' }}>Download ID Card</div>
-            <div style={{ fontSize: 10, color: 'var(--mute)' }}>ఐడీ కార్డు డౌన్‌లోడ్ · front and back as two images</div>
+            <div style={{ fontSize: 10, color: 'var(--mute)' }}>ఐడీ కార్డు డౌన్‌లోడ్ · standard ID card size · front and back</div>
           </div>
           <button onClick={onClose} aria-label="Close" style={{ border: 'none', background: 'var(--light)', borderRadius: 16, width: 30, height: 30, fontSize: 16, cursor: 'pointer', color: 'var(--blue)' }}>✕</button>
         </div>
         <div style={{ background: '#FFF8E6', border: '1px solid #F5D58A', borderRadius: 8, padding: '8px 10px', fontSize: 11, lineHeight: 1.5, color: '#6B4E00', marginBottom: 10 }}>
-          Use these images when you have no internet: the conductor checks your photo, name and validity.
-          The QR is not included because it changes every 30 seconds. When you are online, show the live QR in the app.
+          The QR on the card shows your name, gender and the last 4 digits of your Aadhaar when scanned,
+          so you can use the card without internet. When you are online, also show the live QR in the app.
         </div>
         {err && <div style={{ color: 'var(--red)', fontSize: 12, marginBottom: 8 }}>⚠ {err}</div>}
         {!urls && !err && <div style={{ textAlign: 'center', padding: 30, color: 'var(--mute)', fontSize: 12 }}>Preparing your card images…</div>}
         {urls && (
           <>
+            {imgs && (
+              <div style={{ fontSize: 11, color: 'var(--text)', background: 'var(--light)', borderRadius: 8, padding: '7px 10px', marginBottom: 10, lineHeight: 1.5 }}>
+                <b>Card QR contains:</b> {imgs.qrText.split('\n').join(' · ')}
+              </div>
+            )}
             {imgs?.photoMissing && <div style={{ color: 'var(--red)', fontSize: 11, marginBottom: 8 }}>⚠ Your photo could not be loaded, so the images show a blank photo box. Try again when online.</div>}
             {([['front', 'Front · ముందు వైపు'], ['back', 'Back · వెనుక వైపు']] as const).map(([k, label]) => (
               <div key={k} style={{ marginBottom: 12 }}>

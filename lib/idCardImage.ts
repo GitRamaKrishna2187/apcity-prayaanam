@@ -1,31 +1,43 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Offline copy of the ePass ID card: front and back drawn as two PNG images.
+// Downloadable ePass ID card: front and back as two PNG images in the standard
+// ID-1 card size (85.6 × 54 mm, the size of a bank card), drawn at 600 dpi.
 //
-// Drawn on a canvas, not screenshotted from the page, so the layout does not
-// depend on the phone's screen size or on the 3D flip animation.
+// The front carries a QR code. Scanned with any phone camera it reads:
+//     Name: <holder name>
+//     Gender: Male | Female | Transgender | Not stated
+//     Aadhaar last 4: 1234
+// No card is produced without that QR: if it cannot be encoded, renderIdCard rejects.
 //
-// The rotating QR is left OUT on purpose. It changes every 30 s and the
-// conductor's scan checks it against the server clock, so a frozen QR would
-// fail every scan while still looking valid. The saved images say "offline
-// copy" and carry what a conductor checks by eye: photo, name, pass type,
-// validity, pass ID.
+// This QR is separate from the rotating QR shown in the app. The rotating one
+// changes every 30 s and is what the conductor's validator checks online.
+// Drawn on a canvas (not a screenshot) so the layout does not depend on the screen.
 // ─────────────────────────────────────────────────────────────────────────────
+import QRLib from 'qrcode'
 
 export type CardLabels = { en: string; te: string }
 
 const C = {
   blue: '#1B3A6B', navy: '#12305C', gold: '#F5A623', red: '#C0392B', green: '#1A7A4A',
-  light: '#EBF2FF', text: '#1C2B4A', mute: '#7A8BA6', border: '#C9D6EC', page: '#E8EDF5',
+  light: '#EBF2FF', text: '#1C2B4A', mute: '#7A8BA6', border: '#C9D6EC',
 }
 const SANS = "Inter, 'Noto Sans Telugu', system-ui, sans-serif"
 const HEAD = "Rajdhani, 'Noto Sans Telugu', system-ui, sans-serif"
 const MONO = "ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace"
 
-// layout in "card points" (same size as the on-screen card), drawn at SCALE×
-const SCALE = 3
-const PAD = 12                 // page margin around the card
-const CW = 360, CH = 322       // card size
-const W = CW + PAD * 2, H = CH + PAD * 2
+// layout units: the card is 428 × 270 units (1 unit = 0.2 mm), drawn at 600 dpi
+export const CARD_MM = { w: 85.6, h: 53.98 }
+const CW = 428, CH = 270
+const PX_W = Math.round(CARD_MM.w / 25.4 * 600)      // 2022 px
+const SCALE = PX_W / CW
+const PX_H = Math.round(CH * SCALE)                    // 1276 px
+
+const GENDER: Record<string, string> = { male: 'Male', female: 'Female', transgender: 'Transgender' }
+export const genderLabel = (g?: string | null) => GENDER[g || ''] || 'Not stated'
+
+/** Exactly what the card's QR holds. */
+export function idQrText(pass: any) {
+  return `Name: ${(pass.holder_name || '').trim()}\nGender: ${genderLabel(pass.gender)}\nAadhaar last 4: ${pass.aadhaar_last4 || '----'}`
+}
 
 function fmtDate(d?: string | null) {
   if (!d) return '—'
@@ -71,7 +83,7 @@ function wrap(ctx: CanvasRenderingContext2D, s: string, x: number, y: number, ma
   return y
 }
 
-// largest font size (max→min) at which s fits in maxW; never cuts the text
+// largest font size (max→min) at which s fits in maxW
 function fitSize(ctx: CanvasRenderingContext2D, s: string, weight: string, family: string, max: number, min: number, maxW: number) {
   for (let sz = max; sz > min; sz -= 0.5) {
     ctx.font = `${weight} ${sz}px ${family}`
@@ -80,39 +92,48 @@ function fitSize(ctx: CanvasRenderingContext2D, s: string, weight: string, famil
   return min
 }
 
+// label (EN · TE) above a value; returns the y below the value
 function field(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, en: string, te: string,
                value: string, opts: { big?: boolean; danger?: boolean; lines?: number } = {}) {
-  text(ctx, `${en} · ${te}`, x, y, `500 7.5px ${SANS}`, C.mute, 'left', w)
+  text(ctx, `${en} · ${te}`, x, y, `500 7px ${SANS}`, C.mute, 'left', w)
   const color = opts.danger ? C.red : C.text
+  const v = value || '—'
   if (opts.big) {
     // a name is never cut: shrink to fit, then wrap onto a second line
-    const v = value || '—', sz = fitSize(ctx, v, '700', HEAD, 17, 13, w)
+    const sz = fitSize(ctx, v, '700', HEAD, 17, 13, w)
     ctx.font = `700 ${sz}px ${HEAD}`
-    if (ctx.measureText(v).width <= w) { text(ctx, v, x, y + 17, `700 ${sz}px ${HEAD}`, color); return y + 24 }
-    return wrap(ctx, v, x, y + 16, w, 15, `700 14px ${HEAD}`, color, 2) + 3
+    if (ctx.measureText(v).width <= w) { text(ctx, v, x, y + 16, `700 ${sz}px ${HEAD}`, color); return y + 21 }
+    return wrap(ctx, v, x, y + 15, w, 14, `700 13.5px ${HEAD}`, color, 2) + 1
   }
-  return wrap(ctx, value || '—', x, y + 13, w, 13, `600 11px ${SANS}`, color, opts.lines ?? 2) - 2
+  return wrap(ctx, v, x, y + 12, w, 11.5, `600 10px ${SANS}`, color, opts.lines ?? 1) - 1
 }
 
-function newCanvas() {
+// draws the QR (with its white quiet zone) as crisp squares; throws if the text cannot be encoded
+function drawQr(ctx: CanvasRenderingContext2D, value: string, x: number, y: number, size: number) {
+  const qr = QRLib.create(value, { errorCorrectionLevel: 'M' })
+  const n = qr.modules.size, quiet = 2
+  const m = size / (n + quiet * 2)
+  ctx.fillStyle = '#fff'; ctx.fillRect(x, y, size, size)
+  ctx.fillStyle = '#000'
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+    if (qr.modules.get(r, c)) ctx.fillRect(x + (c + quiet) * m, y + (r + quiet) * m, m + 0.02, m + 0.02)
+  }
+}
+
+function newCard() {
   const cv = document.createElement('canvas')
-  cv.width = W * SCALE; cv.height = H * SCALE
+  cv.width = PX_W; cv.height = PX_H
   const ctx = cv.getContext('2d')!
   ctx.scale(SCALE, SCALE)
-  ctx.fillStyle = C.page; ctx.fillRect(0, 0, W, H)
-  // card body with a soft shadow, clipped to rounded corners
-  ctx.save()
-  ctx.shadowColor = 'rgba(13,43,94,0.22)'; ctx.shadowBlur = 14; ctx.shadowOffsetY = 5
-  rr(ctx, PAD, PAD, CW, CH, 14); ctx.fillStyle = '#fff'; ctx.fill()
-  ctx.restore()
-  ctx.save(); rr(ctx, PAD, PAD, CW, CH, 14); ctx.clip()
-  ctx.translate(PAD, PAD)
+  // ID-1 cards have 3.18 mm corners ≈ 16 units; outside the corners stays transparent
+  ctx.save(); rr(ctx, 0, 0, CW, CH, 16); ctx.clip()
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, CW, CH)
   return { cv, ctx }
 }
 
 function finish(cv: HTMLCanvasElement, ctx: CanvasRenderingContext2D) {
   ctx.restore()
-  rr(ctx, PAD + 0.5, PAD + 0.5, CW - 1, CH - 1, 14); ctx.strokeStyle = C.border; ctx.lineWidth = 1; ctx.stroke()
+  rr(ctx, 0.5, 0.5, CW - 1, CH - 1, 16); ctx.strokeStyle = C.border; ctx.lineWidth = 1; ctx.stroke()
   return new Promise<Blob>((res, rej) => cv.toBlob(b => (b ? res(b) : rej(new Error('Could not create the image'))), 'image/png'))
 }
 
@@ -138,34 +159,34 @@ async function ensureFonts() {
   } catch { /* system fonts are fine */ }
 }
 
-export type CardImages = { front: Blob; back: Blob; photoMissing: boolean }
+export type CardImages = { front: Blob; back: Blob; photoMissing: boolean; qrText: string }
 
 export async function renderIdCard(pass: any, type: CardLabels, cityLabel = 'VISAKHAPATNAM CITY'): Promise<CardImages> {
+  const qrText = idQrText(pass)
+  QRLib.create(qrText, { errorCorrectionLevel: 'M' })     // fail before drawing anything: no card without a QR
   await ensureFonts()
   const photo = pass.photo_url ? await loadImage(pass.photo_url) : null
   const expired = !!pass.valid_until && new Date(pass.valid_until) < new Date()
-  const saved = new Date().toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
 
   // ── FRONT ──────────────────────────────────────────────────────────────────
-  let { cv, ctx } = newCanvas()
-  const g = ctx.createLinearGradient(0, 0, CW, 50); g.addColorStop(0, C.blue); g.addColorStop(1, C.navy)
-  ctx.fillStyle = g; ctx.fillRect(0, 0, CW, 50)
-  ctx.fillStyle = C.gold; ctx.fillRect(0, 50, CW, 3)
-  ctx.beginPath(); ctx.arc(28, 25, 16, 0, Math.PI * 2); ctx.fillStyle = C.gold; ctx.fill()
-  text(ctx, '🚌', 28, 31, `17px ${SANS}`, C.blue, 'center')
-  // type badge (right)
+  let { cv, ctx } = newCard()
+  const g = ctx.createLinearGradient(0, 0, CW, 46); g.addColorStop(0, C.blue); g.addColorStop(1, C.navy)
+  ctx.fillStyle = g; ctx.fillRect(0, 0, CW, 46)
+  ctx.fillStyle = C.gold; ctx.fillRect(0, 46, CW, 3)
+  ctx.beginPath(); ctx.arc(27, 23, 15, 0, Math.PI * 2); ctx.fillStyle = C.gold; ctx.fill()
+  text(ctx, '🚌', 27, 29, `16px ${SANS}`, C.blue, 'center')
   ctx.font = `800 9px ${SANS}`
-  const bw = Math.max(56, ctx.measureText(type.en).width + 16)
-  rr(ctx, CW - 12 - bw, 11, bw, 28, 4); ctx.fillStyle = C.gold; ctx.fill()
-  text(ctx, type.en, CW - 12 - bw / 2, 23, `800 9px ${SANS}`, C.blue, 'center')
-  text(ctx, type.te, CW - 12 - bw / 2, 34, `600 8px ${SANS}`, C.blue, 'center')
-  const tw = CW - 52 - bw - 20, title = `APSRTC · ${cityLabel}`
-  text(ctx, title, 52, 23, `700 ${fitSize(ctx, title, '700', HEAD, 13, 9, tw)}px ${HEAD}`, '#fff', 'left', tw)
-  text(ctx, 'ఆంధ్రప్రదేశ్ రాష్ట్ర రోడ్డు రవాణా సంస్థ', 52, 37, `9px ${SANS}`, 'rgba(255,255,255,0.75)', 'left', CW - 52 - bw - 20)
+  const bw = Math.max(60, ctx.measureText(type.en).width + 16)
+  rr(ctx, CW - 14 - bw, 9, bw, 28, 4); ctx.fillStyle = C.gold; ctx.fill()
+  text(ctx, type.en, CW - 14 - bw / 2, 21, `800 9px ${SANS}`, C.blue, 'center')
+  text(ctx, type.te, CW - 14 - bw / 2, 32, `600 8px ${SANS}`, C.blue, 'center')
+  const tw = CW - 50 - bw - 24, title = `APSRTC · ${cityLabel}`
+  text(ctx, title, 50, 21, `700 ${fitSize(ctx, title, '700', HEAD, 14, 9, tw)}px ${HEAD}`, '#fff', 'left', tw)
+  text(ctx, 'ఆంధ్రప్రదేశ్ రాష్ట్ర రోడ్డు రవాణా సంస్థ', 50, 35, `9px ${SANS}`, 'rgba(255,255,255,0.78)', 'left', tw)
 
   // photo
-  const px = 12, py = 65, pw = 86, ph = 104
-  ctx.save(); rr(ctx, px, py, pw, ph, 6); ctx.clip()
+  const px = 14, py = 60, pw = 82, ph = 102
+  ctx.save(); rr(ctx, px, py, pw, ph, 5); ctx.clip()
   ctx.fillStyle = '#EDF1F8'; ctx.fillRect(px, py, pw, ph)
   if (photo) {
     const s = Math.max(pw / photo.width, ph / photo.height)
@@ -173,93 +194,93 @@ export async function renderIdCard(pass: any, type: CardLabels, cityLabel = 'VIS
     ctx.drawImage(photo, px + (pw - dw) / 2, py + (ph - dh) / 2, dw, dh)
   } else text(ctx, '👤', px + pw / 2, py + ph / 2 + 10, `30px ${SANS}`, C.mute, 'center')
   ctx.restore()
-  rr(ctx, px + 1, py + 1, pw - 2, ph - 2, 6); ctx.strokeStyle = C.blue; ctx.lineWidth = 2; ctx.stroke()
-  text(ctx, 'PHOTO · ఫోటో', px + pw / 2, py + ph + 11, `500 7.5px ${SANS}`, C.mute, 'center')
+  rr(ctx, px + 1, py + 1, pw - 2, ph - 2, 5); ctx.strokeStyle = C.blue; ctx.lineWidth = 2; ctx.stroke()
+  text(ctx, 'PHOTO · ఫోటో', px + pw / 2, py + ph + 10, `500 6.5px ${SANS}`, C.mute, 'center')
 
-  // details
-  const dx = 110, dw = CW - dx - 12
-  let y = 72
+  // QR (right)
+  const qs = 100, qx = CW - 14 - qs, qy = 58
+  drawQr(ctx, qrText, qx, qy, qs)
+  rr(ctx, qx - 0.5, qy - 0.5, qs + 1, qs + 1, 3); ctx.strokeStyle = C.border; ctx.lineWidth = 1; ctx.stroke()
+  text(ctx, 'Scan: name · gender · Aadhaar', qx + qs / 2, qy + qs + 10, `600 6.5px ${SANS}`, C.mute, 'center', qs + 10)
+
+  // details (middle)
+  const dx = px + pw + 12, dw = qx - 10 - dx, half = (dw - 8) / 2
+  let y = 66
   y = field(ctx, dx, y, dw, 'NAME', 'పేరు', pass.holder_name, { big: true }) + 6
-  y = field(ctx, dx, y, dw, 'ORGANISATION / INSTITUTION', 'సంస్థ', pass.institution || pass.org_name || '—') + 8
-  const half = (dw - 10) / 2
-  field(ctx, dx, y, half, 'PASS TYPE', 'పాస్ రకం', type.en)
-  field(ctx, dx + half + 10, y, half, 'VALID UNTIL', 'చెల్లుబాటు', fmtDate(pass.valid_until), { danger: expired })
+  // pass type is in the gold badge above, so the body carries gender and validity side by side
+  field(ctx, dx, y, half, 'GENDER', 'లింగం', genderLabel(pass.gender))
+  field(ctx, dx + half + 8, y, half, 'VALID UNTIL', 'చెల్లుబాటు', fmtDate(pass.valid_until), { danger: expired })
+  y += 28
+  field(ctx, dx, y, dw, 'ORGANISATION / INSTITUTION', 'సంస్థ', pass.institution || pass.org_name || '—', { lines: 2 })
 
-  // offline strip (replaces the live QR)
-  const sy = 200
-  rr(ctx, 12, sy, 62, 62, 5); ctx.fillStyle = C.light; ctx.fill()
-  ctx.setLineDash([3, 2]); ctx.strokeStyle = C.blue; ctx.lineWidth = 1; ctx.stroke(); ctx.setLineDash([])
-  text(ctx, 'OFFLINE', 43, sy + 22, `700 10px ${HEAD}`, C.blue, 'center')
-  text(ctx, 'COPY', 43, sy + 34, `700 10px ${HEAD}`, C.blue, 'center')
-  text(ctx, 'no QR', 43, sy + 47, `500 7.5px ${SANS}`, C.mute, 'center')
-  text(ctx, 'PASS ID · పాస్ ఐడీ', 84, sy + 10, `500 8px ${SANS}`, C.mute)
-  text(ctx, pass.pass_id || '—', 84, sy + 25, `700 11.5px ${MONO}`, C.text, 'left', CW - 84 - 92)
-  wrap(ctx, 'Live QR: open the app when online. Conductor checks photo, name and validity.',
-       84, sy + 39, CW - 84 - 92, 10, `500 7.5px ${SANS}`, C.mute, 2)
-  text(ctx, `Saved ${saved}`, 84, sy + 60, `500 7px ${SANS}`, C.mute, 'left', CW - 84 - 92)
-  text(ctx, 'Depot Manager', CW - 12, sy + 22, `700 11px ${HEAD}`, C.blue, 'right')
-  ctx.fillStyle = C.mute; ctx.fillRect(CW - 12 - 70, sy + 25, 70, 0.8)
-  text(ctx, 'Issuing Authority', CW - 12, sy + 35, `500 7.5px ${SANS}`, C.mute, 'right')
+  // pass ID + issuing authority
+  const sy = 196
+  ctx.fillStyle = C.border; ctx.fillRect(14, sy - 12, CW - 28, 0.8)
+  text(ctx, 'PASS ID · పాస్ ఐడీ', 14, sy + 2, `500 7px ${SANS}`, C.mute)
+  text(ctx, pass.pass_id || '—', 14, sy + 18, `700 13px ${MONO}`, C.text, 'left', 230)
+  text(ctx, 'Depot Manager', CW - 14, sy + 6, `700 11px ${HEAD}`, C.blue, 'right')
+  ctx.fillStyle = C.mute; ctx.fillRect(CW - 14 - 72, sy + 9, 72, 0.8)
+  text(ctx, 'Issuing Authority', CW - 14, sy + 19, `500 7px ${SANS}`, C.mute, 'right')
   if (expired) {
-    ctx.save(); ctx.translate(CW - 47, sy + 52); ctx.rotate(-0.12)
-    rr(ctx, -34, -9, 68, 16, 3); ctx.strokeStyle = C.red; ctx.lineWidth = 1.5; ctx.stroke()
-    text(ctx, 'EXPIRED', 0, 3, `800 10px ${HEAD}`, C.red, 'center'); ctx.restore()
+    ctx.save(); ctx.translate(CW - 160, sy + 10); ctx.rotate(-0.12)
+    rr(ctx, -34, -9, 68, 17, 3); ctx.strokeStyle = C.red; ctx.lineWidth = 1.5; ctx.stroke()
+    text(ctx, 'EXPIRED', 0, 4, `800 10px ${HEAD}`, C.red, 'center'); ctx.restore()
   }
 
   // footer
   ctx.fillStyle = C.blue; ctx.fillRect(0, CH - 22, CW, 22)
-  text(ctx, 'NON-TRANSFERABLE · బదిలీ చేయరాదు', 12, CH - 8, `500 8px ${SANS}`, 'rgba(255,255,255,0.85)')
-  text(ctx, 'FRONT · ముందు వైపు', CW - 12, CH - 8, `700 8px ${SANS}`, C.gold, 'right')
+  text(ctx, 'NON-TRANSFERABLE · బదిలీ చేయరాదు', 16, CH - 8, `500 8px ${SANS}`, 'rgba(255,255,255,0.88)')
+  text(ctx, 'FRONT · ముందు వైపు', CW - 16, CH - 8, `700 8px ${SANS}`, C.gold, 'right')
   const front = await finish(cv, ctx)
 
   // ── BACK ───────────────────────────────────────────────────────────────────
-  ;({ cv, ctx } = newCanvas())
+  ;({ cv, ctx } = newCard())
   ctx.fillStyle = C.navy; ctx.fillRect(0, 0, CW, 28)
   ctx.fillStyle = C.gold; ctx.fillRect(0, 28, CW, 3)
-  text(ctx, 'CONDITIONS OF USE · వినియోగ నిబంధనలు', 12, 19, `700 12px ${HEAD}`, '#fff', 'left', CW - 24)
-  const fw = CW - 24, hw = (fw - 10) / 2
-  y = 46
-  y = field(ctx, 12, y, fw, 'ZONE OF VALIDITY', 'జోన్', pass.zone || pass.route || '—', { lines: 2 }) + 12
-  field(ctx, 12, y, hw, 'DATE OF BIRTH', 'పుట్టిన తేదీ', fmtDate(pass.dob))
-  field(ctx, 12 + hw + 10, y, hw, 'ISSUED ON', 'జారీ తేదీ', fmtDate(pass.valid_from))
-  y += 34
-  text(ctx, `✓ Aadhaar verified · ends ${pass.aadhaar_last4 || '****'}`, 12, y, `600 9px ${SANS}`, C.green)
-  y += 8
+  text(ctx, 'CONDITIONS OF USE · వినియోగ నిబంధనలు', 16, 19, `700 12px ${HEAD}`, '#fff', 'left', CW - 32)
+  const fw = CW - 32, zw = fw - 206
+  y = 44
+  const zy = field(ctx, 16, y, zw, 'ZONE OF VALIDITY', 'జోన్', pass.zone || pass.route || '—', { lines: 2 })
+  field(ctx, 16 + zw + 10, y, 98, 'DATE OF BIRTH', 'పుట్టిన తేదీ', fmtDate(pass.dob))
+  field(ctx, 16 + zw + 110, y, 96, 'ISSUED ON', 'జారీ తేదీ', fmtDate(pass.valid_from))
+  y = Math.max(zy, y + 22) + 9
+  text(ctx, `✓ Aadhaar verified · ends ${pass.aadhaar_last4 || '****'}`, 16, y, `600 8.5px ${SANS}`, C.green)
+  y += 5
   if (pass.pass_type === 'stree_shakti') {
-    rr(ctx, 12, y, fw, 30, 5); ctx.fillStyle = '#FFF3E0'; ctx.fill(); ctx.strokeStyle = '#FFB74D'; ctx.lineWidth = 1; ctx.stroke()
-    text(ctx, 'NOT VALID ON AC SERVICES · ఏసీ సర్వీసుల్లో చెల్లదు', 20, y + 12, `700 8.5px ${SANS}`, '#9A6700', 'left', fw - 16)
-    text(ctx, 'Free travel covers City Ordinary, Metro Express and Express only.', 20, y + 24, `500 8px ${SANS}`, '#9A6700', 'left', fw - 16)
-    y += 36
+    rr(ctx, 16, y, fw, 17, 4); ctx.fillStyle = '#FFF3E0'; ctx.fill(); ctx.strokeStyle = '#FFB74D'; ctx.lineWidth = 1; ctx.stroke()
+    text(ctx, 'NOT VALID ON AC SERVICES · ఏసీ సర్వీసుల్లో చెల్లదు · City Ordinary, Metro Express and Express only',
+         22, y + 11.5, `700 7.5px ${SANS}`, '#9A6700', 'left', fw - 12)
+    y += 21
   }
   const rules: [string, string][] = [
     ['Valid only for the holder named overleaf. Non-transferable.', 'పాస్ కేవలం పేర్కొన్న వ్యక్తికి మాత్రమే చెల్లుతుంది.'],
     ['Produce the pass on demand to the conductor or checking staff; show the live QR in the app when online.', 'కండక్టర్ అడిగినప్పుడు పాస్ చూపవలెను.'],
     ['Misuse attracts penalty under APSRTC conduct rules and cancellation.', 'దుర్వినియోగం చేస్తే రద్దు మరియు జరిమానా.'],
   ]
-  const hy = CH - 22 - 36             // helpline box top
+  const hy = CH - 22 - 30             // helpline box top
   // shrink the rules a little when a Stree Shakti notice or a long zone leaves less room
-  const drawRules = (k: number, startY: number, paint: boolean) => {
+  const scratch = document.createElement('canvas').getContext('2d')!
+  const drawRules = (k: number, startY: number, c: CanvasRenderingContext2D, paint: boolean) => {
     let ry = startY
-    const lh = 12 * k, en = `500 ${9 * k}px ${SANS}`, te = `400 ${8.5 * k}px ${SANS}`
-    const c = paint ? ctx : (() => { const t = document.createElement('canvas').getContext('2d')!; return t })()
+    const lh = 10.5 * k, en = `500 ${8.5 * k}px ${SANS}`, te = `400 ${8 * k}px ${SANS}`
     rules.forEach(([e, t], i) => {
-      if (paint) text(c, `${i + 1}.`, 12, ry + 9 * k, `600 ${9 * k}px ${SANS}`, C.text)
-      ry = wrap(c, e, 26, ry + 9 * k, fw - 14, lh, en, C.text, 2) - 9 * k
-      ry = wrap(c, t, 26, ry + 9 * k, fw - 14, lh, te, C.mute, 1) - 9 * k + 4 * k
+      if (paint) text(c, `${i + 1}.`, 16, ry + 8 * k, `600 ${8.5 * k}px ${SANS}`, C.text)
+      ry = wrap(c, e, 28, ry + 8 * k, fw - 12, lh, en, C.text, 2) - 8 * k
+      ry = wrap(c, t, 28, ry + 8 * k, fw - 12, lh, te, C.mute, 1) - 8 * k + 3 * k
     })
     return ry
   }
-  y += 6
-  const k = [1, 0.93, 0.86, 0.8].find(f => drawRules(f, y, false) <= hy - 4) ?? 0.8
-  drawRules(k, y, true)
-  rr(ctx, 12, hy, fw, 26, 6); ctx.fillStyle = C.light; ctx.fill()
-  text(ctx, 'Helpline · హెల్ప్‌లైన్: 0866-2570005 · apsrtc.ap.gov.in', 20, hy + 16, `600 9px ${SANS}`, C.blue, 'left', fw - 16)
+  y += 4
+  const k = [1, 0.93, 0.86, 0.8, 0.74].find(f => drawRules(f, y, scratch, false) <= hy - 3) ?? 0.74
+  drawRules(k, y, ctx, true)
+  rr(ctx, 16, hy, fw, 22, 5); ctx.fillStyle = C.light; ctx.fill()
+  text(ctx, 'Helpline · హెల్ప్‌లైన్: 0866-2570005 · apsrtc.ap.gov.in', 24, hy + 14.5, `600 8.5px ${SANS}`, C.blue, 'left', fw - 16)
   ctx.fillStyle = C.blue; ctx.fillRect(0, CH - 22, CW, 22)
-  text(ctx, `${pass.pass_id || ''} · offline copy`, 12, CH - 8, `500 8px ${SANS}`, 'rgba(255,255,255,0.85)', 'left', CW / 2)
-  text(ctx, 'BACK · వెనుక వైపు', CW - 12, CH - 8, `700 8px ${SANS}`, C.gold, 'right')
+  text(ctx, 'If found, return to the nearest APSRTC depot', 16, CH - 8, `500 8px ${SANS}`, 'rgba(255,255,255,0.88)', 'left', CW - 140)
+  text(ctx, 'BACK · వెనుక వైపు', CW - 16, CH - 8, `700 8px ${SANS}`, C.gold, 'right')
   const back = await finish(cv, ctx)
 
-  return { front, back, photoMissing: !!pass.photo_url && !photo }
+  return { front, back, photoMissing: !!pass.photo_url && !photo, qrText }
 }
 
 export function saveBlob(blob: Blob, filename: string) {
