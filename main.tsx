@@ -11,6 +11,7 @@ import EPass from './pages/EPass'
 import Tickets from './pages/Tickets'
 import Timetable from './pages/Timetable'
 import Profile from './pages/Profile'
+import Advertise from './pages/Advertise'
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
@@ -31,6 +32,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
           <Route path="/tickets"   element={<Tickets />} />
           <Route path="/timetable" element={<Timetable />} />
           <Route path="/profile"   element={<Profile />} />
+          <Route path="/advertise" element={<Advertise />} />
           <Route path="*"          element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>
