@@ -247,6 +247,16 @@ body{font-family:'Inter',sans-serif;background:#E8EDF7;color:#1C2B4A;min-height:
 .rm-pop .ln{margin-top:3px;color:var(--text);}
 .rm-pop .mu{color:var(--mute);font-size:11px;}
 .rm-attr{font-size:10px;color:var(--mute);margin-top:8px;}
+/* ── Advertisements ── */
+.ad-tabs{display:flex;gap:6px;flex-wrap:wrap;}
+.ad-tab{border:1.5px solid #D5DEEC;background:#fff;border-radius:16px;padding:5px 12px;font-size:12px;font-weight:600;cursor:pointer;color:var(--text);font-family:'Inter',sans-serif;}
+.ad-tab.on{background:var(--blue);border-color:var(--blue);color:#fff;}
+#ad-modal .modal-body{grid-template-columns:1fr;}
+.ad-sec{border:1px solid #EEF2F8;border-radius:10px;padding:10px 12px;margin-bottom:10px;}
+.ad-sec .h{font-size:10px;color:var(--mute);text-transform:uppercase;letter-spacing:.4px;}
+.ad-sec .v{font-size:13px;font-weight:600;color:var(--text);margin-top:2px;white-space:pre-wrap;word-break:break-word;}
+.ad-sec .doc{margin-top:8px;}
+.ad-sec .doc img{max-width:100%;max-height:260px;border-radius:8px;border:1px solid #D5DEEC;cursor:pointer;display:block;}
 @media(max-width:1100px){.rm-wrap{grid-template-columns:1fr;height:auto;}.rm-side{max-height:420px;}.rm-mapbox{height:62vh;}.rm-kpis{grid-template-columns:repeat(2,1fr);}}
 </style>
 </head>
@@ -291,6 +301,11 @@ body{font-family:'Inter',sans-serif;background:#E8EDF7;color:#1C2B4A;min-height:
     <button class="nav-item" onclick="showPage('epass',this)">🪪 ePass Approval <span class="nav-badge nb-amber" id="badge-pending">—</span></button>
     <button class="nav-item" onclick="showPage('validate',this)">✅ Validate Pass</button>
     <button class="nav-item" onclick="showPage('sharing',this)">🔎 Pass Sharing <span class="nav-badge nb-red" id="badge-sharing">—</span></button>
+  </div>
+
+  <div class="nav-section">
+    <div class="nav-label">Advertising</div>
+    <button class="nav-item" data-nav="ads" onclick="showPage('ads',this)">📢 Advertisements <span class="nav-badge nb-amber" id="badge-ads">—</span></button>
   </div>
 
   <div class="nav-section">
@@ -487,6 +502,34 @@ body{font-family:'Inter',sans-serif;background:#E8EDF7;color:#1C2B4A;min-height:
     </div>
   </div>
 
+  <!-- ADVERTISEMENT APPLICATIONS (ad_applications, submitted from the app's Advertise screen) -->
+  <div class="page" id="page-ads">
+    <div style="margin-top:24px;">
+      <div class="kpi-grid">
+        <div class="kpi-card amber"><div class="kpi-label">Pending</div><div class="kpi-value" id="ad-k-pending">—</div><div class="kpi-sub">awaiting your decision</div></div>
+        <div class="kpi-card green"><div class="kpi-label">Approved</div><div class="kpi-value" id="ad-k-approved">—</div><div class="kpi-sub">contact for rates and buses</div></div>
+        <div class="kpi-card red"><div class="kpi-label">Not approved</div><div class="kpi-value" id="ad-k-rejected">—</div><div class="kpi-sub">reason shown to applicant</div></div>
+        <div class="kpi-card blue"><div class="kpi-label">All applications</div><div class="kpi-value" id="ad-k-all">—</div><div class="kpi-sub">from the app</div></div>
+      </div>
+      <div class="card">
+        <div class="card-title"><span>Applications to Advertise in Buses</span></div>
+        <div style="display:flex;gap:10px;margin-bottom:12px;flex-wrap:wrap;align-items:center">
+          <div class="ad-tabs" id="ad-tabs">
+            <button class="ad-tab on" data-f="pending" onclick="adFilter('pending')">Pending</button>
+            <button class="ad-tab" data-f="approved" onclick="adFilter('approved')">Approved</button>
+            <button class="ad-tab" data-f="rejected" onclick="adFilter('rejected')">Not approved</button>
+            <button class="ad-tab" data-f="all" onclick="adFilter('all')">All</button>
+          </div>
+          <input type="text" class="search-box" id="ad-q" placeholder="Search firm, owner, business, location, mobile or reference" oninput="renderAds()" style="flex:1;min-width:240px;margin:0">
+        </div>
+        <table class="tbl">
+          <thead><tr><th>Reference</th><th>Firm</th><th>Owner</th><th>Business</th><th>Period</th><th>Location</th><th>Mobile</th><th>Files</th><th>Submitted</th><th>Status</th><th></th></tr></thead>
+          <tbody id="ads-body"><tr><td colspan="11" style="text-align:center;color:var(--mute);padding:20px;">Loading...</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
   <!-- PASS SHARING SIGNALS -->
   <div class="page" id="page-sharing">
     <div style="margin-top:24px;">
@@ -513,6 +556,30 @@ body{font-family:'Inter',sans-serif;background:#E8EDF7;color:#1C2B4A;min-height:
   </div>
 
 <!-- ══ ePASS DOCUMENT REVIEW MODAL ══════════════════════════════════════════ -->
+<div class="modal-back" id="ad-modal" onclick="if(event.target===this)closeAdReview()">
+  <div class="modal" style="max-width:720px">
+    <div class="modal-head">
+      <div><h3 id="adrv-title">Advertisement Application</h3><div class="sub" id="adrv-sub">—</div></div>
+      <button class="modal-x" onclick="closeAdReview()">✕</button>
+    </div>
+    <div class="modal-body"><div id="adrv-body"></div></div>
+    <div class="modal-foot" id="adrv-foot">
+      <select class="rv-select" id="adrv-reason" style="flex:1;" onchange="document.getElementById('adrv-other').style.display=this.value==='Other'?'':'none'">
+        <option value="">Reason (required to reject)…</option>
+        <option>Details incomplete or unclear — please apply again</option>
+        <option>Documents missing or unreadable</option>
+        <option>Advertisement content not permitted in APSRTC buses</option>
+        <option>No advertising space available for the requested period</option>
+        <option>Business could not be verified</option>
+        <option value="Other">Other (type below)</option>
+      </select>
+      <input type="text" class="search-box" id="adrv-other" maxlength="300" placeholder="Reason shown to the applicant" style="display:none;flex:1;margin:0">
+      <button class="btn btn-reject" onclick="adDecide('rejected')">✗ Reject</button>
+      <button class="btn btn-approve" id="adrv-approve" onclick="adDecide('approved')">✓ Approve</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-back" id="review-modal" onclick="if(event.target===this)closeReview()">
   <div class="modal">
     <div class="modal-head">
@@ -624,7 +691,7 @@ const { createClient } = supabase
 const db = createClient(SUPABASE_URL, SUPABASE_ANON)
 
 // ── State ─────────────────────────────────────────────────────────────────────
-let allEpasses = [], allBreakdowns = [], allSharing = []
+let allEpasses = [], allBreakdowns = [], allSharing = [], allAds = []
 let currentPassData = null
 // Set from the `staff` row of whoever signed in. Written to audit columns (reviewed_by etc.)
 // only; the screen shows the role "Depot Manager", never the person's name.
@@ -635,6 +702,7 @@ const PAGE_TITLES = {
   epass: 'ePass Approval', validate: 'Pass Validator', sharing: 'Pass Sharing Signals',
   breakdown: 'Breakdown Management', occupancy: 'Occupancy Monitor',
   routemaps: 'Route Maps — Live Network',
+  ads: 'Advertisement Applications',
 }
 
 // ── Navigation ────────────────────────────────────────────────────────────────
@@ -683,14 +751,16 @@ function fmtDate(d) {
 // ── Data fetch ────────────────────────────────────────────────────────────────
 async function fetchAll() {
   // Buses come from the live feed (rmRefresh, every 30 s), not the old demo `buses` table.
-  const [epRes, bdRes, shRes] = await Promise.all([
+  const [epRes, bdRes, shRes, adRes] = await Promise.all([
     db.from('epasses').select('*').order('created_at', { ascending: false }),
     db.from('breakdown_cases').select('*').order('reported_at', { ascending: false }),
     db.from('pass_sharing_signals').select('*').limit(200),
+    db.from('ad_applications').select('*').order('created_at', { ascending: false }).limit(1000),
   ])
   if (epRes.data)   allEpasses = epRes.data
   if (bdRes.data)   allBreakdowns = bdRes.data
   if (shRes.data)   allSharing = shRes.data
+  if (adRes.data)   allAds = adRes.data
   renderAll()
   document.getElementById('sync-time').textContent = new Date().toLocaleTimeString()
 }
@@ -701,6 +771,7 @@ function renderAll() {
   renderEPass()
   renderBreakdown()
   renderSharing()
+  renderAds()
   updateBadges()
 }
 
@@ -935,7 +1006,113 @@ function renderBreakdown() {
 function updateBadges() {
   document.getElementById('badge-fleet').textContent     = rm.f ? liveBuses().filter(b => b.live).length : '—'
   document.getElementById('badge-pending').textContent   = allEpasses.filter(e => e.status === 'pending').length
+  document.getElementById('badge-ads').textContent       = allAds.filter(a => a.status === 'pending').length
   document.getElementById('badge-breakdown').textContent = allBreakdowns.filter(b => b.status !== 'resolved').length
+}
+
+// ══ ADVERTISEMENT APPLICATIONS ═══════════════════════════════════════════════
+// Submitted from the app's Advertise screen into ad_applications (status forced to
+// 'pending' by a trigger). Files sit in the PRIVATE ad-docs bucket; each view here
+// signs a link that expires in 5 minutes. The decision is written with the manager's
+// name in reviewed_by (audit only; the screen shows the role, never the name).
+const AD_PERIOD = { '1_week': '1 Week', '1_month': '1 Month', '3_months': '3 Months' }
+const AD_SECTIONS = [
+  ['owner', 'Name of the owner', a => a.owner_name],
+  ['firm', 'Shop / firm name', a => a.firm_name],
+  ['business_type', 'Type of business', a => a.business_type],
+  ['period', 'Advertisement period', a => AD_PERIOD[a.ad_period] || a.ad_period],
+  ['location', 'Location of business', a => a.business_location],
+  ['other', 'Any other details', a => a.other_details || '—'],
+]
+let adF = 'pending', adReviewing = null
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+const adPill = st => st === 'approved' ? '<span class="pill pill-green">approved</span>'
+  : st === 'rejected' ? '<span class="pill pill-red">not approved</span>' : '<span class="pill pill-amber">pending</span>'
+
+function adFilter(f) {
+  adF = f
+  document.querySelectorAll('#ad-tabs .ad-tab').forEach(b => b.classList.toggle('on', b.dataset.f === f))
+  renderAds()
+}
+function renderAds() {
+  const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v }
+  set('ad-k-pending', allAds.filter(a => a.status === 'pending').length)
+  set('ad-k-approved', allAds.filter(a => a.status === 'approved').length)
+  set('ad-k-rejected', allAds.filter(a => a.status === 'rejected').length)
+  set('ad-k-all', allAds.length)
+  const body = document.getElementById('ads-body'); if (!body) return
+  const q = (document.getElementById('ad-q')?.value || '').trim().toLowerCase()
+  const rows = allAds.filter(a => (adF === 'all' || a.status === adF) && (!q ||
+    [a.ad_id, a.firm_name, a.owner_name, a.business_type, a.business_location, a.mobile].some(x => String(x || '').toLowerCase().includes(q))))
+  body.innerHTML = rows.length ? rows.map(a => `<tr>
+      <td style="font-family:monospace;font-size:11px">${esc(a.ad_id)}</td>
+      <td><b>${esc(a.firm_name)}</b></td>
+      <td>${esc(a.owner_name)}</td>
+      <td style="font-size:11px">${esc(a.business_type)}</td>
+      <td style="font-size:11px">${esc(AD_PERIOD[a.ad_period] || a.ad_period)}</td>
+      <td style="font-size:11px;max-width:180px">${esc(a.business_location)}</td>
+      <td style="font-size:11px">${esc(a.mobile)}</td>
+      <td style="font-size:11px">${Object.keys(a.attachments || {}).length || '—'}</td>
+      <td style="font-size:11px">${fmtDate(a.created_at)}</td>
+      <td>${adPill(a.status)}</td>
+      <td><button class="btn btn-view" onclick="openAdReview('${a.id}')">${a.status === 'pending' ? 'Review' : 'View'}</button></td>
+    </tr>`).join('')
+    : `<tr><td colspan="11" style="text-align:center;color:var(--mute);padding:20px;">${allAds.length ? 'No application matches.' : 'No advertisement applications yet.'}</td></tr>`
+}
+async function adSignedUrl(path) {
+  if (!path) return null
+  const { data, error } = await db.storage.from('ad-docs').createSignedUrl(path, 300)
+  return error ? null : data.signedUrl
+}
+async function openAdReview(id) {
+  const a = allAds.find(x => x.id === id)
+  if (!a) { toast('Application not found — refreshing'); await fetchAll(); return }
+  adReviewing = a
+  const pending = a.status === 'pending'
+  document.getElementById('adrv-title').textContent = pending ? 'Review Advertisement Application' : 'Advertisement Application — ' + (a.status === 'approved' ? 'APPROVED' : 'NOT APPROVED')
+  document.getElementById('adrv-sub').textContent = `${a.ad_id} · ${a.firm_name} · submitted ${fmtDate(a.created_at)}${a.city ? ' · ' + a.city : ''}`
+  const body = document.getElementById('adrv-body')
+  body.innerHTML = '<div style="color:var(--mute);font-size:12px">Loading documents…</div>'
+  document.getElementById('ad-modal').classList.add('show')
+  const att = a.attachments || {}
+  const urls = {}
+  await Promise.all(Object.entries(att).map(async ([k, p]) => { urls[k] = await adSignedUrl(p) }))
+  if (adReviewing !== a) return
+  body.innerHTML = `
+    <div class="ad-sec"><div class="h">Mobile number</div><div class="v"><a href="tel:${esc(a.mobile)}">${esc(a.mobile)}</a></div></div>
+    ${AD_SECTIONS.map(([k, label, get], i) => {
+      const u = urls[k], path = att[k]
+      const doc = !path ? '<div class="doc" style="font-size:11px;color:var(--mute)">No file attached</div>'
+        : !u ? '<div class="doc" style="font-size:11px;color:var(--red)">File attached but could not be opened</div>'
+        : /\.pdf$/i.test(path) ? `<div class="doc"><a class="btn btn-view" href="${u}" target="_blank" rel="noopener">📄 Open PDF</a></div>`
+        : `<div class="doc"><img src="${u}" alt="${esc(label)} attachment" onclick="window.open(this.src,'_blank')" title="Click to open full size"></div>`
+      return `<div class="ad-sec"><div class="h">${i + 1} · ${esc(label)}</div><div class="v">${esc(get(a))}</div>${doc}</div>`
+    }).join('')}
+    ${!pending ? `<div class="ad-sec"><div class="h">Decision</div><div class="v">${a.status === 'approved' ? 'Approved' : 'Not approved'} on ${fmtDate(a.reviewed_at)}${a.rejection_reason ? ' — ' + esc(a.rejection_reason) : ''}</div></div>` : ''}`
+  document.getElementById('adrv-foot').style.display = pending ? '' : 'none'
+  document.getElementById('adrv-reason').value = ''
+  document.getElementById('adrv-other').value = ''
+  document.getElementById('adrv-other').style.display = 'none'
+}
+function closeAdReview() { document.getElementById('ad-modal').classList.remove('show'); adReviewing = null }
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeAdReview() })
+async function adDecide(status) {
+  const a = adReviewing; if (!a) return
+  let reason = null
+  if (status === 'rejected') {
+    const sel = document.getElementById('adrv-reason').value
+    reason = sel === 'Other' ? document.getElementById('adrv-other').value.trim() : sel
+    if (!reason) { toast('Choose or type a reason first — the applicant sees it.'); return }
+  }
+  document.querySelectorAll('#adrv-foot .btn').forEach(b => b.disabled = true)
+  const { error } = await db.from('ad_applications').update({
+    status, rejection_reason: reason, reviewed_by: DEPOT_MANAGER, reviewed_at: new Date().toISOString(),
+  }).eq('id', a.id).eq('status', 'pending')
+  document.querySelectorAll('#adrv-foot .btn').forEach(b => b.disabled = false)
+  if (error) { toast('Error: ' + error.message); return }
+  toast(status === 'approved' ? `✓ ${a.firm_name} approved — contact ${a.mobile} about rates and buses` : `✗ ${a.firm_name} not approved — reason sent to the applicant`)
+  closeAdReview()
+  await fetchAll()
 }
 
 // ══ ePASS DOCUMENT REVIEW ════════════════════════════════════════════════════
@@ -1398,7 +1575,7 @@ async function signOut() {
   await db.auth.signOut()
   stopScan()
   document.getElementById('gate').classList.remove('hidden')
-  allEpasses = []; allBreakdowns = []
+  allEpasses = []; allBreakdowns = []; allAds = []
   toast('Signed out')
 }
 

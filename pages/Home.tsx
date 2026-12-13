@@ -364,12 +364,12 @@ export default function Home() {
         </div>
 
         {/* Quick actions */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 8, padding: 14 }}>
+        {/* My Tickets and Profile are in the bottom bar, so they are not repeated here */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 8, padding: 14 }}>
           {[
             { icon: '🚌', label: lang === 'te' ? 'లైవ్ బస్సులు' : lang === 'hi' ? 'लाइव बसें' : 'Live Buses', path: '/buses' },
-            { icon: '📋', label: t('myTickets'), path: '/tickets' },
+            { icon: '📢', label: lang === 'te' ? 'ప్రకటనలు ఇవ్వండి' : lang === 'hi' ? 'विज्ञापन दें' : 'To Advertise', path: '/advertise' },
             { icon: '⏰', label: t('timetable'), path: '/timetable' },
-            { icon: '👤', label: 'Profile',      path: '/profile' },
           ].map((a, i) => (
             <button key={i} onClick={() => nav(a.path)} style={{
               background: 'white', borderRadius: 12, padding: '12px 6px',
