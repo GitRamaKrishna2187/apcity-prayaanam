@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
+import { isValidAadhaar, groupAadhaar } from '../lib/aadhaar'
 import type { CSSProperties, Dispatch, SetStateAction } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useLang } from '../i18n/LanguageContext'
@@ -576,7 +577,7 @@ export default function EPass() {
   })
   // Recovery: a pass lives in one browser's storage, so a cleared cache, a new
   // phone, or a pass issued before tokens existed needs a way back in.
-  const [rec, setRec] = useState({ passId: '', mobile: '', last4: '' })
+  const [rec, setRec] = useState({ aadhaar: '' })
   const [recBusy, setRecBusy] = useState(false)
   const [recErr, setRecErr] = useState('')
 
@@ -664,26 +665,23 @@ export default function EPass() {
 
   const handleRecover = async () => {
     setRecErr('')
-    const passId = rec.passId.trim().toUpperCase()
-    if (!passId) { setRecErr('Enter the pass reference printed on your card.'); return }
-    if (!/^\d{10}$/.test(rec.mobile)) { setRecErr('Enter the 10-digit mobile you registered with.'); return }
-    if (!/^\d{4}$/.test(rec.last4)) { setRecErr('Enter the last 4 digits of your Aadhaar.'); return }
+    if (rec.aadhaar.length !== 12) { setRecErr('Enter your 12-digit Aadhaar number.'); return }
+    if (!isValidAadhaar(rec.aadhaar)) { setRecErr('That is not a valid Aadhaar number. Check the digits and try again.'); return }
 
     setRecBusy(true)
-    const { data, error } = await supabase.rpc('recover_epass_access', {
-      p_pass_id: passId, p_mobile: rec.mobile, p_aadhaar_last4: rec.last4,
-    })
+    const { data, error } = await supabase.rpc('recover_epass_by_aadhaar', { p_aadhaar: rec.aadhaar })
     setRecBusy(false)
 
     if (error) { setRecErr(error.message); return }
     if (!data) {
       // Deliberately one message for every failure mode — saying which field was
       // wrong would turn this form into an oracle for guessing pass details.
-      setRecErr('Those details do not match an active pass. Check the reference and try again.')
+      setRecErr('No active pass was found for this Aadhaar number. Passes applied for before 22 Dec 2026 cannot be restored here — please visit your depot.')
       return
     }
-    saveCred({ passId, token: data as string })
-    setRec({ passId: '', mobile: '', last4: '' })
+    const got = data as { pass_id: string; token: string }
+    saveCred({ passId: got.pass_id, token: got.token })
+    setRec({ aadhaar: '' })
     setScreen('view')
   }
 
@@ -691,6 +689,7 @@ export default function EPass() {
   function validate(): string {
     if (!form.fullName.trim()) return 'Enter the full name as printed on Aadhaar.'
     if (!/^\d{12}$/.test(form.aadhaar)) return 'Aadhaar number must be exactly 12 digits.'
+    if (!isValidAadhaar(form.aadhaar)) return 'That is not a valid Aadhaar number. Check the digits — you will need the same number to restore your pass.'
     if (!/^\d{10}$/.test(form.mobile)) return 'Mobile number must be exactly 10 digits.'
     if (!form.dob) return 'Date of birth is required.'
     if (form.gender === 'unspecified' && isStreeShakti)
@@ -741,6 +740,7 @@ export default function EPass() {
         pass_id: newPassId,
         holder_name: form.fullName.trim(),
         aadhaar_last4: form.aadhaar.slice(-4),
+        aadhaar_number: form.aadhaar,   // hashed and cleared by the database; never stored
         mobile: form.mobile,
         dob: form.dob,
         gender: form.gender,
@@ -959,29 +959,20 @@ export default function EPass() {
         <div className="scrollable" style={{ maxHeight: 'calc(100dvh - 130px)' }}>
           <div style={{ margin: 14, background: 'white', borderRadius: 12, padding: 16, boxShadow: 'var(--shadow)' }}>
             <div style={{ fontSize: 12, color: 'var(--mute)', lineHeight: 1.6, marginBottom: 14 }}>
-              Use this on a new phone, after clearing your browser, or if your pass was
-              issued before this app stored it on your device.
+              Use this on a new phone, or after clearing your browser, to bring back
+              your pass with just your Aadhaar number.
             </div>
 
-            <div style={{ marginBottom: 12 }}>
-              <label className="form-label">Pass Reference · పాస్ ఐడీ</label>
-              <input type="text" className="form-input" placeholder="APTC-26-VSP-XXXXXXXX"
-                value={rec.passId}
-                onChange={e => setRec(r => ({ ...r, passId: e.target.value.toUpperCase() }))} />
-            </div>
-
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 14 }}>
-              <div>
-                <label className="form-label">Registered Mobile</label>
-                <input type="tel" inputMode="numeric" maxLength={10} className="form-input"
-                  value={rec.mobile}
-                  onChange={e => setRec(r => ({ ...r, mobile: e.target.value.replace(/\D/g, '').slice(0, 10) }))} />
-              </div>
-              <div>
-                <label className="form-label">Aadhaar — Last 4</label>
-                <input type="tel" inputMode="numeric" maxLength={4} className="form-input" placeholder="XXXX"
-                  value={rec.last4}
-                  onChange={e => setRec(r => ({ ...r, last4: e.target.value.replace(/\D/g, '').slice(0, 4) }))} />
+            <div style={{ marginBottom: 14 }}>
+              <label className="form-label">Aadhaar Number · ఆధార్ సంఖ్య</label>
+              <input type="tel" inputMode="numeric" autoComplete="off" maxLength={14} className="form-input"
+                placeholder="XXXX XXXX XXXX" style={{ letterSpacing: 1.5, fontSize: 17 }}
+                value={groupAadhaar(rec.aadhaar)}
+                onChange={e => { setRecErr(''); setRec({ aadhaar: e.target.value.replace(/\D/g, '').slice(0, 12) }) }}
+                onKeyDown={e => { if (e.key === 'Enter') handleRecover() }} />
+              <div style={{ fontSize: 11, color: 'var(--mute)', marginTop: 6, lineHeight: 1.5 }}>
+                The same 12-digit number you gave when applying. It is checked against a
+                secure code and is not stored.
               </div>
             </div>
 
