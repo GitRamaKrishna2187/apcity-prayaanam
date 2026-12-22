@@ -24,17 +24,26 @@ const C = {
 // yellow "Stree Shakti Card" so they are told apart at a glance; all other passes stay blue.
 type Theme = { band: [string, string]; bandText: string; bandSub: string; stripe: string; disc: string; discText: string
   badgeBg: string; badgeFg: string; body: string; border: string; accent: string
-  foot: string; footText: string; footAccent: string; backHead: string; backHeadText: string; helpBg: string; helpText: string }
+  foot: string; footText: string; footAccent: string; backHead: string; backHeadText: string; helpBg: string; helpText: string
+  text: string; mute: string; ok: string; danger: string; ribbon: string; ribbonText: string; noticeBg: string; noticeLine: string; noticeText: string }
 const BLUE_THEME: Theme = {
   band: [C.blue, C.navy], bandText: '#fff', bandSub: 'rgba(255,255,255,0.78)', stripe: C.gold, disc: C.gold, discText: C.blue,
   badgeBg: C.gold, badgeFg: C.blue, body: '#fff', border: C.border, accent: C.blue,
   foot: C.blue, footText: 'rgba(255,255,255,0.88)', footAccent: C.gold, backHead: C.navy, backHeadText: '#fff', helpBg: C.light, helpText: C.blue,
+  text: C.text, mute: C.mute, ok: C.green, danger: C.red, ribbon: C.blue, ribbonText: '#FFD54F',
+  noticeBg: '#FFF3E0', noticeLine: '#FFB74D', noticeText: '#9A6700',
 }
-const SS_THEME: Theme = {
-  band: ['#FFD54F', '#F5B400'], bandText: '#2E2100', bandSub: 'rgba(46,33,0,0.75)', stripe: C.blue, disc: C.blue, discText: '#FFD54F',
-  badgeBg: C.blue, badgeFg: '#FFD54F', body: '#FFFBEA', border: '#E6C35C', accent: '#8A5A00',
-  foot: '#F5B400', footText: 'rgba(46,33,0,0.88)', footAccent: C.blue, backHead: '#E0A100', backHeadText: '#2E2100', helpBg: '#FFF1C2', helpText: '#6B4600',
+const SS_RED = '#B71C1C'
+const SS_THEME: Theme = {   // yellow card, red lettering, no blue; the QR stays black on white
+  band: ['#FFD54F', '#FFC107'], bandText: SS_RED, bandSub: 'rgba(183,28,28,0.85)', stripe: SS_RED, disc: SS_RED, discText: '#FFE082',
+  badgeBg: SS_RED, badgeFg: '#FFE082', body: '#FFF4BF', border: '#E0B000', accent: SS_RED,
+  foot: '#FFC107', footText: SS_RED, footAccent: SS_RED, backHead: '#FFC107', backHeadText: SS_RED, helpBg: '#FFE58A', helpText: SS_RED,
+  text: SS_RED, mute: 'rgba(183,28,28,0.72)', ok: SS_RED, danger: SS_RED, ribbon: SS_RED, ribbonText: '#FFE082',
+  noticeBg: '#FFE58A', noticeLine: SS_RED, noticeText: SS_RED,
 }
+
+// Ink for the field() helper; set by each render from its theme.
+let INK: Theme = BLUE_THEME
 
 const SANS = "Inter, 'Noto Sans Telugu', system-ui, sans-serif"
 const HEAD = "Rajdhani, 'Noto Sans Telugu', system-ui, sans-serif"
@@ -111,8 +120,8 @@ function fitSize(ctx: CanvasRenderingContext2D, s: string, weight: string, famil
 // label (EN · TE) above a value; returns the y below the value
 function field(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, en: string, te: string,
                value: string, opts: { big?: boolean; danger?: boolean; lines?: number } = {}) {
-  text(ctx, `${en} · ${te}`, x, y, `500 7px ${SANS}`, C.mute, 'left', w)
-  const color = opts.danger ? C.red : C.text
+  text(ctx, `${en} · ${te}`, x, y, `500 7px ${SANS}`, INK.mute, 'left', w)
+  const color = opts.danger ? INK.danger : INK.text
   const v = value || '—'
   if (opts.big) {
     // a name is never cut: shrink to fit, then wrap onto a second line
@@ -185,6 +194,7 @@ export async function renderIdCard(pass: any, type: CardLabels, cityLabel = 'VIS
   const expired = !!pass.valid_until && new Date(pass.valid_until) < new Date()
   const ss = pass.pass_type === 'stree_shakti'
   const T = ss ? SS_THEME : BLUE_THEME
+  INK = T
   const off = ss ? 6 : 0          // room for the Stree Shakti strip under the header
 
   // ── FRONT ──────────────────────────────────────────────────────────────────
@@ -206,8 +216,8 @@ export async function renderIdCard(pass: any, type: CardLabels, cityLabel = 'VIS
   text(ctx, title, 50, 21, `700 ${fitSize(ctx, title, '700', HEAD, ss ? 16 : 14, 9, tw)}px ${HEAD}`, T.bandText, 'left', tw)
   text(ctx, sub, 50, 35, `9px ${SANS}`, T.bandSub, 'left', tw)
   if (ss) {
-    ctx.fillStyle = C.blue; ctx.fillRect(0, 49, CW, 11)
-    text(ctx, 'FREE TRAVEL · NOT VALID ON AC SERVICES · ఏసీ సర్వీసుల్లో చెల్లదు', CW / 2, 57.5, `700 7px ${SANS}`, '#FFD54F', 'center', CW - 20)
+    ctx.fillStyle = T.ribbon; ctx.fillRect(0, 49, CW, 11)
+    text(ctx, 'FREE TRAVEL · NOT VALID ON AC SERVICES · ఏసీ సర్వీసుల్లో చెల్లదు', CW / 2, 57.5, `700 7px ${SANS}`, T.ribbonText, 'center', CW - 20)
   }
 
   // photo
@@ -218,16 +228,16 @@ export async function renderIdCard(pass: any, type: CardLabels, cityLabel = 'VIS
     const s = Math.max(pw / photo.width, ph / photo.height)
     const dw = photo.width * s, dh = photo.height * s
     ctx.drawImage(photo, px + (pw - dw) / 2, py + (ph - dh) / 2, dw, dh)
-  } else text(ctx, '👤', px + pw / 2, py + ph / 2 + 10, `30px ${SANS}`, C.mute, 'center')
+  } else text(ctx, '👤', px + pw / 2, py + ph / 2 + 10, `30px ${SANS}`, T.mute, 'center')
   ctx.restore()
   rr(ctx, px + 1, py + 1, pw - 2, ph - 2, 5); ctx.strokeStyle = T.accent; ctx.lineWidth = 2; ctx.stroke()
-  text(ctx, 'PHOTO · ఫోటో', px + pw / 2, py + ph + 10, `500 6.5px ${SANS}`, C.mute, 'center')
+  text(ctx, 'PHOTO · ఫోటో', px + pw / 2, py + ph + 10, `500 6.5px ${SANS}`, T.mute, 'center')
 
   // QR (right)
   const qs = 100, qx = CW - 14 - qs, qy = 58 + off
   drawQr(ctx, qrText, qx, qy, qs)
   rr(ctx, qx - 0.5, qy - 0.5, qs + 1, qs + 1, 3); ctx.strokeStyle = T.border; ctx.lineWidth = 1; ctx.stroke()
-  text(ctx, 'Scan: name · gender · Aadhaar', qx + qs / 2, qy + qs + 10, `600 6.5px ${SANS}`, C.mute, 'center', qs + 10)
+  text(ctx, 'Scan: name · gender · Aadhaar', qx + qs / 2, qy + qs + 10, `600 6.5px ${SANS}`, T.mute, 'center', qs + 10)
 
   // details (middle)
   const dx = px + pw + 12, dw = qx - 10 - dx, half = (dw - 8) / 2
@@ -242,15 +252,15 @@ export async function renderIdCard(pass: any, type: CardLabels, cityLabel = 'VIS
   // pass ID + issuing authority
   const sy = 196
   ctx.fillStyle = T.border; ctx.fillRect(14, sy - 12, CW - 28, 0.8)
-  text(ctx, 'PASS ID · పాస్ ఐడీ', 14, sy + 2, `500 7px ${SANS}`, C.mute)
-  text(ctx, pass.pass_id || '—', 14, sy + 18, `700 13px ${MONO}`, C.text, 'left', 230)
+  text(ctx, 'PASS ID · పాస్ ఐడీ', 14, sy + 2, `500 7px ${SANS}`, T.mute)
+  text(ctx, pass.pass_id || '—', 14, sy + 18, `700 13px ${MONO}`, T.text, 'left', 230)
   text(ctx, 'Depot Manager', CW - 14, sy + 6, `700 11px ${HEAD}`, T.accent, 'right')
-  ctx.fillStyle = C.mute; ctx.fillRect(CW - 14 - 72, sy + 9, 72, 0.8)
-  text(ctx, 'Issuing Authority', CW - 14, sy + 19, `500 7px ${SANS}`, C.mute, 'right')
+  ctx.fillStyle = T.mute; ctx.fillRect(CW - 14 - 72, sy + 9, 72, 0.8)
+  text(ctx, 'Issuing Authority', CW - 14, sy + 19, `500 7px ${SANS}`, T.mute, 'right')
   if (expired) {
     ctx.save(); ctx.translate(CW - 160, sy + 10); ctx.rotate(-0.12)
-    rr(ctx, -34, -9, 68, 17, 3); ctx.strokeStyle = C.red; ctx.lineWidth = 1.5; ctx.stroke()
-    text(ctx, 'EXPIRED', 0, 4, `800 10px ${HEAD}`, C.red, 'center'); ctx.restore()
+    rr(ctx, -34, -9, 68, 17, 3); ctx.strokeStyle = T.danger; ctx.lineWidth = 1.5; ctx.stroke()
+    text(ctx, 'EXPIRED', 0, 4, `800 10px ${HEAD}`, T.danger, 'center'); ctx.restore()
   }
 
   // footer
@@ -261,6 +271,7 @@ export async function renderIdCard(pass: any, type: CardLabels, cityLabel = 'VIS
 
   // ── BACK ───────────────────────────────────────────────────────────────────
   ;({ cv, ctx } = newCard(T))
+  INK = T          // another card may have rendered while the front was being encoded
   ctx.fillStyle = T.backHead; ctx.fillRect(0, 0, CW, 28)
   ctx.fillStyle = T.stripe; ctx.fillRect(0, 28, CW, 3)
   text(ctx, ss ? 'STREE SHAKTI CARD · CONDITIONS OF USE · వినియోగ నిబంధనలు' : 'CONDITIONS OF USE · వినియోగ నిబంధనలు', 16, 19, `700 12px ${HEAD}`, T.backHeadText, 'left', CW - 32)
@@ -270,12 +281,12 @@ export async function renderIdCard(pass: any, type: CardLabels, cityLabel = 'VIS
   field(ctx, 16 + zw + 10, y, 98, 'DATE OF BIRTH', 'పుట్టిన తేదీ', fmtDate(pass.dob))
   field(ctx, 16 + zw + 110, y, 96, 'ISSUED ON', 'జారీ తేదీ', fmtDate(pass.valid_from))
   y = Math.max(zy, y + 22) + 9
-  text(ctx, `✓ Aadhaar verified · ends ${pass.aadhaar_last4 || '****'}`, 16, y, `600 8.5px ${SANS}`, C.green)
+  text(ctx, `✓ Aadhaar verified · ends ${pass.aadhaar_last4 || '****'}`, 16, y, `600 8.5px ${SANS}`, T.ok)
   y += 5
   if (pass.pass_type === 'stree_shakti') {
-    rr(ctx, 16, y, fw, 17, 4); ctx.fillStyle = '#FFF3E0'; ctx.fill(); ctx.strokeStyle = '#FFB74D'; ctx.lineWidth = 1; ctx.stroke()
+    rr(ctx, 16, y, fw, 17, 4); ctx.fillStyle = T.noticeBg; ctx.fill(); ctx.strokeStyle = T.noticeLine; ctx.lineWidth = 1; ctx.stroke()
     text(ctx, 'NOT VALID ON AC SERVICES · ఏసీ సర్వీసుల్లో చెల్లదు · City Ordinary, Metro Express and Express only',
-         22, y + 11.5, `700 7.5px ${SANS}`, '#9A6700', 'left', fw - 12)
+         22, y + 11.5, `700 7.5px ${SANS}`, T.noticeText, 'left', fw - 12)
     y += 21
   }
   const rules: [string, string][] = [
@@ -290,9 +301,9 @@ export async function renderIdCard(pass: any, type: CardLabels, cityLabel = 'VIS
     let ry = startY
     const lh = 10.5 * k, en = `500 ${8.5 * k}px ${SANS}`, te = `400 ${8 * k}px ${SANS}`
     rules.forEach(([e, t], i) => {
-      if (paint) text(c, `${i + 1}.`, 16, ry + 8 * k, `600 ${8.5 * k}px ${SANS}`, C.text)
-      ry = wrap(c, e, 28, ry + 8 * k, fw - 12, lh, en, C.text, 2) - 8 * k
-      ry = wrap(c, t, 28, ry + 8 * k, fw - 12, lh, te, C.mute, 1) - 8 * k + 3 * k
+      if (paint) text(c, `${i + 1}.`, 16, ry + 8 * k, `600 ${8.5 * k}px ${SANS}`, T.text)
+      ry = wrap(c, e, 28, ry + 8 * k, fw - 12, lh, en, T.text, 2) - 8 * k
+      ry = wrap(c, t, 28, ry + 8 * k, fw - 12, lh, te, T.mute, 1) - 8 * k + 3 * k
     })
     return ry
   }

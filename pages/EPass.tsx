@@ -187,11 +187,13 @@ function PassIdCard({ pass }: { pass: any }) {
   // Stree Shakti passes (women and transgender, free on non-AC services) get their own
   // yellow "Stree Shakti Card" so a conductor can tell them apart at a glance.
   const ss = pass.pass_type === 'stree_shakti'
+  // Yellow card, red lettering, no blue anywhere (the QR stays black on white so it scans).
+  const RED = '#B71C1C'
   const th = ss ? {
-    band: 'linear-gradient(135deg, #FFD54F 0%, #F5B400 100%)', bandText: '#2E2100', bandSub: 'rgba(46,33,0,0.72)',
-    stripe: '#1B3A6B', disc: '#1B3A6B', badgeBg: '#1B3A6B', badgeFg: '#FFD54F', body: '#FFFBEA',
-    border: '#E6C35C', accent: '#8A5A00', foot: '#F5B400', footText: 'rgba(46,33,0,0.85)', footAccent: '#1B3A6B',
-    backHead: '#E0A100', backHeadText: '#2E2100', helpBg: '#FFF1C2', helpText: '#6B4600',
+    band: 'linear-gradient(135deg, #FFD54F 0%, #FFC107 100%)', bandText: RED, bandSub: 'rgba(183,28,28,0.85)',
+    stripe: RED, disc: RED, badgeBg: RED, badgeFg: '#FFE082', body: '#FFF4BF',
+    border: '#E0B000', accent: RED, foot: '#FFC107', footText: RED, footAccent: RED,
+    backHead: '#FFC107', backHeadText: RED, helpBg: '#FFE58A', helpText: RED,
   } : {
     band: 'linear-gradient(135deg, var(--blue) 0%, #12305C 100%)', bandText: 'white', bandSub: 'rgba(255,255,255,0.72)',
     stripe: 'var(--gold)', disc: 'var(--gold)', badgeBg: 'var(--gold)', badgeFg: 'var(--blue)', body: 'white',
@@ -202,6 +204,7 @@ function PassIdCard({ pass }: { pass: any }) {
   const shell: CSSProperties = {
     position: 'absolute', inset: 0, backfaceVisibility: 'hidden',
     borderRadius: 14, overflow: 'hidden', background: th.body,
+    ...(ss ? { '--text': RED, '--mute': 'rgba(183,28,28,0.72)', '--blue': RED, '--green': RED, '--red': RED } as CSSProperties : {}),
     border: `1px solid ${th.border}`, boxShadow: '0 10px 28px rgba(13,43,94,0.22)',
     display: 'flex', flexDirection: 'column',
   }
@@ -250,7 +253,7 @@ function PassIdCard({ pass }: { pass: any }) {
             </div>
             {ss && (
               <div style={{
-                background: '#1B3A6B', color: '#FFD54F', fontSize: 8.5, fontWeight: 700, letterSpacing: 0.3,
+                background: RED, color: '#FFE082', fontSize: 8.5, fontWeight: 700, letterSpacing: 0.3,
                 padding: '3px 12px', textAlign: 'center',
               }}>
                 FREE TRAVEL · NOT VALID ON AC SERVICES · ఏసీ సర్వీసుల్లో చెల్లదు
@@ -285,7 +288,7 @@ function PassIdCard({ pass }: { pass: any }) {
                 <div style={{ display: 'flex', gap: 10 }}>
                   <Field labelEn="PASS TYPE" labelTe="పాస్ రకం" value={ss ? 'STREE SHAKTI' : type.en} />
                   <Field labelEn="VALID UNTIL" labelTe="చెల్లుబాటు"
-                         value={fmtDate(pass.valid_until)} danger={!!expired} />
+                         value={fmtDate(pass.valid_until) + (expired && ss ? ' · EXPIRED' : '')} danger={!!expired} />
                 </div>
               </div>
             </div>
@@ -362,8 +365,8 @@ function PassIdCard({ pass }: { pass: any }) {
               </div>
               {pass.pass_type === 'stree_shakti' && (
                 <div style={{
-                  background: '#FFF3E0', border: '1px solid #FFB74D', borderRadius: 5,
-                  padding: '5px 8px', fontSize: 8.5, color: '#9A6700', lineHeight: 1.5, marginTop: 2,
+                  background: '#FFE58A', border: `1px solid ${RED}`, borderRadius: 5,
+                  padding: '5px 8px', fontSize: 8.5, color: RED, lineHeight: 1.5, marginTop: 2,
                 }}>
                   <b>NOT VALID ON AC SERVICES</b> · ఏసీ సర్వీసుల్లో చెల్లదు<br/>
                   Free travel under Stree Shakti covers City Ordinary, Metro Express
