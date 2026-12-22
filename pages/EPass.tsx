@@ -184,11 +184,25 @@ function PassIdCard({ pass }: { pass: any }) {
   const { code, remaining, unsupported } = useRotatingCode(pass.qr_secret)
   const type = PASS_LABEL[pass.pass_type] || PASS_LABEL.monthly
   const expired = pass.valid_until && new Date(pass.valid_until) < new Date()
+  // Stree Shakti passes (women and transgender, free on non-AC services) get their own
+  // yellow "Stree Shakti Card" so a conductor can tell them apart at a glance.
+  const ss = pass.pass_type === 'stree_shakti'
+  const th = ss ? {
+    band: 'linear-gradient(135deg, #FFD54F 0%, #F5B400 100%)', bandText: '#2E2100', bandSub: 'rgba(46,33,0,0.72)',
+    stripe: '#1B3A6B', disc: '#1B3A6B', badgeBg: '#1B3A6B', badgeFg: '#FFD54F', body: '#FFFBEA',
+    border: '#E6C35C', accent: '#8A5A00', foot: '#F5B400', footText: 'rgba(46,33,0,0.85)', footAccent: '#1B3A6B',
+    backHead: '#E0A100', backHeadText: '#2E2100', helpBg: '#FFF1C2', helpText: '#6B4600',
+  } : {
+    band: 'linear-gradient(135deg, var(--blue) 0%, #12305C 100%)', bandText: 'white', bandSub: 'rgba(255,255,255,0.72)',
+    stripe: 'var(--gold)', disc: 'var(--gold)', badgeBg: 'var(--gold)', badgeFg: 'var(--blue)', body: 'white',
+    border: '#C9D6EC', accent: 'var(--blue)', foot: 'var(--blue)', footText: 'rgba(255,255,255,0.8)', footAccent: 'var(--gold)',
+    backHead: '#12305C', backHeadText: 'white', helpBg: 'var(--light)', helpText: 'var(--blue)',
+  }
 
   const shell: CSSProperties = {
     position: 'absolute', inset: 0, backfaceVisibility: 'hidden',
-    borderRadius: 14, overflow: 'hidden', background: 'white',
-    border: '1px solid #C9D6EC', boxShadow: '0 10px 28px rgba(13,43,94,0.22)',
+    borderRadius: 14, overflow: 'hidden', background: th.body,
+    border: `1px solid ${th.border}`, boxShadow: '0 10px 28px rgba(13,43,94,0.22)',
     display: 'flex', flexDirection: 'column',
   }
 
@@ -196,7 +210,7 @@ function PassIdCard({ pass }: { pass: any }) {
     <div style={{ margin: 14 }}>
       <div
         onClick={() => setFlipped(f => !f)}
-        style={{ perspective: 1200, cursor: 'pointer', height: 322 }}
+        style={{ perspective: 1200, cursor: 'pointer', height: ss ? 338 : 322 }}
         title="Tap to flip"
       >
         <div style={{
@@ -209,31 +223,39 @@ function PassIdCard({ pass }: { pass: any }) {
           <div style={shell}>
             {/* Issuing authority band */}
             <div style={{
-              background: 'linear-gradient(135deg, var(--blue) 0%, #12305C 100%)',
+              background: th.band,
               padding: '9px 12px', display: 'flex', alignItems: 'center', gap: 9,
-              borderBottom: '3px solid var(--gold)',
+              borderBottom: `3px solid ${th.stripe}`,
             }}>
               <div style={{
-                width: 32, height: 32, borderRadius: '50%', background: 'var(--gold)',
+                width: 32, height: 32, borderRadius: '50%', background: th.disc,
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
                 fontSize: 17, flexShrink: 0,
               }}>🚌</div>
               <div style={{ lineHeight: 1.25, flex: 1, minWidth: 0 }}>
-                <div style={{ fontFamily: 'Rajdhani,sans-serif', fontSize: 13, fontWeight: 700, color: 'white', letterSpacing: 0.6 }}>
-                  APSRTC · VISAKHAPATNAM CITY
+                <div style={{ fontFamily: 'Rajdhani,sans-serif', fontSize: ss ? 15 : 13, fontWeight: 700, color: th.bandText, letterSpacing: 0.6 }}>
+                  {ss ? 'STREE SHAKTI CARD' : 'APSRTC · VISAKHAPATNAM CITY'}
                 </div>
-                <div style={{ fontSize: 9, color: 'rgba(255,255,255,0.72)' }}>
-                  ఆంధ్రప్రదేశ్ రాష్ట్ర రోడ్డు రవాణా సంస్థ
+                <div style={{ fontSize: 9, color: th.bandSub }}>
+                  {ss ? 'స్త్రీ శక్తి కార్డు · APSRTC · Visakhapatnam City' : 'ఆంధ్రప్రదేశ్ రాష్ట్ర రోడ్డు రవాణా సంస్థ'}
                 </div>
               </div>
               <div style={{
-                background: 'var(--gold)', color: 'var(--blue)', fontSize: 9, fontWeight: 800,
+                background: th.badgeBg, color: th.badgeFg, fontSize: 9, fontWeight: 800,
                 padding: '3px 8px', borderRadius: 4, textAlign: 'center', lineHeight: 1.3, flexShrink: 0,
               }}>
-                <div>{type.en}</div>
-                <div style={{ fontSize: 8, fontWeight: 600 }}>{type.te}</div>
+                <div>{ss ? 'FREE' : type.en}</div>
+                <div style={{ fontSize: 8, fontWeight: 600 }}>{ss ? 'ఉచితం' : type.te}</div>
               </div>
             </div>
+            {ss && (
+              <div style={{
+                background: '#1B3A6B', color: '#FFD54F', fontSize: 8.5, fontWeight: 700, letterSpacing: 0.3,
+                padding: '3px 12px', textAlign: 'center',
+              }}>
+                FREE TRAVEL · NOT VALID ON AC SERVICES · ఏసీ సర్వీసుల్లో చెల్లదు
+              </div>
+            )}
 
             {/* Card body */}
             <div style={{ display: 'flex', gap: 12, padding: '12px 12px 8px', flex: 1 }}>
@@ -241,7 +263,7 @@ function PassIdCard({ pass }: { pass: any }) {
               <div style={{ flexShrink: 0 }}>
                 <div style={{
                   width: 86, height: 104, borderRadius: 6, overflow: 'hidden',
-                  border: '2px solid var(--blue)', background: '#EDF1F8',
+                  border: `2px solid ${th.accent}`, background: '#EDF1F8',
                   display: 'flex', alignItems: 'center', justifyContent: 'center',
                 }}>
                   {pass.photo_url
@@ -261,7 +283,7 @@ function PassIdCard({ pass }: { pass: any }) {
                 <Field labelEn="ORGANISATION / INSTITUTION" labelTe="సంస్థ"
                        value={pass.institution || pass.org_name || '—'} />
                 <div style={{ display: 'flex', gap: 10 }}>
-                  <Field labelEn="PASS TYPE" labelTe="పాస్ రకం" value={type.en} />
+                  <Field labelEn="PASS TYPE" labelTe="పాస్ రకం" value={ss ? 'STREE SHAKTI' : type.en} />
                   <Field labelEn="VALID UNTIL" labelTe="చెల్లుబాటు"
                          value={fmtDate(pass.valid_until)} danger={!!expired} />
                 </div>
@@ -300,7 +322,7 @@ function PassIdCard({ pass }: { pass: any }) {
               <div style={{ textAlign: 'right', flexShrink: 0 }}>
                 <div style={{
                   fontFamily: 'Rajdhani,sans-serif', fontSize: 11, fontWeight: 700,
-                  color: 'var(--blue)', borderBottom: '1px solid var(--mute)', paddingBottom: 1,
+                  color: th.accent, borderBottom: '1px solid var(--mute)', paddingBottom: 1,
                 }}>Depot Manager</div>
                 <div style={{ fontSize: 7.5, color: 'var(--mute)', marginTop: 2 }}>Issuing Authority</div>
               </div>
@@ -308,20 +330,20 @@ function PassIdCard({ pass }: { pass: any }) {
 
             {/* Footer band */}
             <div style={{
-              background: 'var(--blue)', padding: '5px 12px',
+              background: th.foot, padding: '5px 12px',
               display: 'flex', justifyContent: 'space-between', alignItems: 'center',
             }}>
-              <span style={{ fontSize: 8, color: 'rgba(255,255,255,0.8)' }}>
+              <span style={{ fontSize: 8, color: th.footText }}>
                 NON-TRANSFERABLE · బదిలీ చేయరాదు
               </span>
-              <span style={{ fontSize: 8, color: 'var(--gold)', fontWeight: 700 }}>TAP TO FLIP ⟳</span>
+              <span style={{ fontSize: 8, color: th.footAccent, fontWeight: 700 }}>TAP TO FLIP ⟳</span>
             </div>
           </div>
 
           {/* ── BACK ──────────────────────────────────────────────────── */}
           <div style={{ ...shell, transform: 'rotateY(180deg)' }}>
-            <div style={{ background: '#12305C', padding: '7px 12px', borderBottom: '3px solid var(--gold)' }}>
-              <div style={{ fontFamily: 'Rajdhani,sans-serif', fontSize: 12, fontWeight: 700, color: 'white', letterSpacing: 0.6 }}>
+            <div style={{ background: th.backHead, padding: '7px 12px', borderBottom: `3px solid ${th.stripe}` }}>
+              <div style={{ fontFamily: 'Rajdhani,sans-serif', fontSize: 12, fontWeight: 700, color: th.backHeadText, letterSpacing: 0.6 }}>
                 CONDITIONS OF USE · వినియోగ నిబంధనలు
               </div>
             </div>
@@ -359,15 +381,15 @@ function PassIdCard({ pass }: { pass: any }) {
               </ol>
 
               <div style={{
-                marginTop: 'auto', background: 'var(--light)', borderRadius: 6,
-                padding: '6px 9px', fontSize: 9, color: 'var(--blue)',
+                marginTop: 'auto', background: th.helpBg, borderRadius: 6,
+                padding: '6px 9px', fontSize: 9, color: th.helpText,
               }}>
                 <b>Helpline · హెల్ప్‌లైన్:</b> 0866-2570005 · apsrtc.ap.gov.in
               </div>
             </div>
 
-            <div style={{ background: 'var(--blue)', padding: '5px 12px', textAlign: 'center' }}>
-              <span style={{ fontSize: 8, color: 'rgba(255,255,255,0.8)' }}>
+            <div style={{ background: th.foot, padding: '5px 12px', textAlign: 'center' }}>
+              <span style={{ fontSize: 8, color: th.footText }}>
                 If found, return to the nearest APSRTC depot
               </span>
             </div>
