@@ -20,6 +20,31 @@ const C = {
   blue: '#1B3A6B', navy: '#12305C', gold: '#F5A623', red: '#C0392B', green: '#1A7A4A',
   light: '#EBF2FF', text: '#1C2B4A', mute: '#7A8BA6', border: '#C9D6EC',
 }
+ // Card themes. Stree Shakti passes (free for women and transgender on non-AC services) get a
+// yellow "Stree Shakti Card" so they are told apart at a glance; all other passes stay blue.
+type Theme = { band: [string, string]; bandText: string; bandSub: string; stripe: string; disc: string; discText: string
+  badgeBg: string; badgeFg: string; body: string; border: string; accent: string
+  foot: string; footText: string; footAccent: string; backHead: string; backHeadText: string; helpBg: string; helpText: string
+  text: string; mute: string; ok: string; danger: string; ribbon: string; ribbonText: string; noticeBg: string; noticeLine: string; noticeText: string }
+const BLUE_THEME: Theme = {
+  band: [C.blue, C.navy], bandText: '#fff', bandSub: 'rgba(255,255,255,0.78)', stripe: C.gold, disc: C.gold, discText: C.blue,
+  badgeBg: C.gold, badgeFg: C.blue, body: '#fff', border: C.border, accent: C.blue,
+  foot: C.blue, footText: 'rgba(255,255,255,0.88)', footAccent: C.gold, backHead: C.navy, backHeadText: '#fff', helpBg: C.light, helpText: C.blue,
+  text: C.text, mute: C.mute, ok: C.green, danger: C.red, ribbon: C.blue, ribbonText: '#FFD54F',
+  noticeBg: '#FFF3E0', noticeLine: '#FFB74D', noticeText: '#9A6700',
+}
+const SS_RED = '#B71C1C'
+const SS_THEME: Theme = {   // yellow card, red lettering, no blue; the QR stays black on white
+  band: ['#FFD54F', '#FFC107'], bandText: SS_RED, bandSub: 'rgba(183,28,28,0.85)', stripe: SS_RED, disc: SS_RED, discText: '#FFE082',
+  badgeBg: SS_RED, badgeFg: '#FFE082', body: '#FFF4BF', border: '#E0B000', accent: SS_RED,
+  foot: '#FFC107', footText: SS_RED, footAccent: SS_RED, backHead: '#FFC107', backHeadText: SS_RED, helpBg: '#FFE58A', helpText: SS_RED,
+  text: SS_RED, mute: 'rgba(183,28,28,0.72)', ok: SS_RED, danger: SS_RED, ribbon: SS_RED, ribbonText: '#FFE082',
+  noticeBg: '#FFE58A', noticeLine: SS_RED, noticeText: SS_RED,
+}
+
+// Ink for the field() helper; set by each render from its theme.
+let INK: Theme = BLUE_THEME
+
 const SANS = "Inter, 'Noto Sans Telugu', system-ui, sans-serif"
 const HEAD = "Rajdhani, 'Noto Sans Telugu', system-ui, sans-serif"
 const MONO = "ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace"
@@ -95,8 +120,8 @@ function fitSize(ctx: CanvasRenderingContext2D, s: string, weight: string, famil
 // label (EN · TE) above a value; returns the y below the value
 function field(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, en: string, te: string,
                value: string, opts: { big?: boolean; danger?: boolean; lines?: number } = {}) {
-  text(ctx, `${en} · ${te}`, x, y, `500 7px ${SANS}`, C.mute, 'left', w)
-  const color = opts.danger ? C.red : C.text
+  text(ctx, `${en} · ${te}`, x, y, `500 7px ${SANS}`, INK.mute, 'left', w)
+  const color = opts.danger ? INK.danger : INK.text
   const v = value || '—'
   if (opts.big) {
     // a name is never cut: shrink to fit, then wrap onto a second line
@@ -120,20 +145,20 @@ function drawQr(ctx: CanvasRenderingContext2D, value: string, x: number, y: numb
   }
 }
 
-function newCard() {
+function newCard(T: Theme) {
   const cv = document.createElement('canvas')
   cv.width = PX_W; cv.height = PX_H
   const ctx = cv.getContext('2d')!
   ctx.scale(SCALE, SCALE)
   // ID-1 cards have 3.18 mm corners ≈ 16 units; outside the corners stays transparent
   ctx.save(); rr(ctx, 0, 0, CW, CH, 16); ctx.clip()
-  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, CW, CH)
+  ctx.fillStyle = T.body; ctx.fillRect(0, 0, CW, CH)
   return { cv, ctx }
 }
 
-function finish(cv: HTMLCanvasElement, ctx: CanvasRenderingContext2D) {
+function finish(cv: HTMLCanvasElement, ctx: CanvasRenderingContext2D, T: Theme) {
   ctx.restore()
-  rr(ctx, 0.5, 0.5, CW - 1, CH - 1, 16); ctx.strokeStyle = C.border; ctx.lineWidth = 1; ctx.stroke()
+  rr(ctx, 0.5, 0.5, CW - 1, CH - 1, 16); ctx.strokeStyle = T.border; ctx.lineWidth = 1; ctx.stroke()
   return new Promise<Blob>((res, rej) => cv.toBlob(b => (b ? res(b) : rej(new Error('Could not create the image'))), 'image/png'))
 }
 
@@ -167,45 +192,56 @@ export async function renderIdCard(pass: any, type: CardLabels, cityLabel = 'VIS
   await ensureFonts()
   const photo = pass.photo_url ? await loadImage(pass.photo_url) : null
   const expired = !!pass.valid_until && new Date(pass.valid_until) < new Date()
+  const ss = pass.pass_type === 'stree_shakti'
+  const T = ss ? SS_THEME : BLUE_THEME
+  INK = T
+  const off = ss ? 6 : 0          // room for the Stree Shakti strip under the header
 
   // ── FRONT ──────────────────────────────────────────────────────────────────
-  let { cv, ctx } = newCard()
-  const g = ctx.createLinearGradient(0, 0, CW, 46); g.addColorStop(0, C.blue); g.addColorStop(1, C.navy)
+  let { cv, ctx } = newCard(T)
+  const g = ctx.createLinearGradient(0, 0, CW, 46); g.addColorStop(0, T.band[0]); g.addColorStop(1, T.band[1])
   ctx.fillStyle = g; ctx.fillRect(0, 0, CW, 46)
-  ctx.fillStyle = C.gold; ctx.fillRect(0, 46, CW, 3)
-  ctx.beginPath(); ctx.arc(27, 23, 15, 0, Math.PI * 2); ctx.fillStyle = C.gold; ctx.fill()
-  text(ctx, '🚌', 27, 29, `16px ${SANS}`, C.blue, 'center')
+  ctx.fillStyle = T.stripe; ctx.fillRect(0, 46, CW, 3)
+  ctx.beginPath(); ctx.arc(27, 23, 15, 0, Math.PI * 2); ctx.fillStyle = T.disc; ctx.fill()
+  text(ctx, '🚌', 27, 29, `16px ${SANS}`, T.discText, 'center')
+  const badge = ss ? { en: 'FREE', te: 'ఉచితం' } : type
   ctx.font = `800 9px ${SANS}`
-  const bw = Math.max(60, ctx.measureText(type.en).width + 16)
-  rr(ctx, CW - 14 - bw, 9, bw, 28, 4); ctx.fillStyle = C.gold; ctx.fill()
-  text(ctx, type.en, CW - 14 - bw / 2, 21, `800 9px ${SANS}`, C.blue, 'center')
-  text(ctx, type.te, CW - 14 - bw / 2, 32, `600 8px ${SANS}`, C.blue, 'center')
-  const tw = CW - 50 - bw - 24, title = `APSRTC · ${cityLabel}`
-  text(ctx, title, 50, 21, `700 ${fitSize(ctx, title, '700', HEAD, 14, 9, tw)}px ${HEAD}`, '#fff', 'left', tw)
-  text(ctx, 'ఆంధ్రప్రదేశ్ రాష్ట్ర రోడ్డు రవాణా సంస్థ', 50, 35, `9px ${SANS}`, 'rgba(255,255,255,0.78)', 'left', tw)
+  const bw = Math.max(60, ctx.measureText(badge.en).width + 16)
+  rr(ctx, CW - 14 - bw, 9, bw, 28, 4); ctx.fillStyle = T.badgeBg; ctx.fill()
+  text(ctx, badge.en, CW - 14 - bw / 2, 21, `800 9px ${SANS}`, T.badgeFg, 'center')
+  text(ctx, badge.te, CW - 14 - bw / 2, 32, `600 8px ${SANS}`, T.badgeFg, 'center')
+  const tw = CW - 50 - bw - 24
+  const title = ss ? 'STREE SHAKTI CARD' : `APSRTC · ${cityLabel}`
+  const sub = ss ? `స్త్రీ శక్తి కార్డు · APSRTC · ${cityLabel.replace(/\b(\w)(\w*)/g, (_, a, b) => a + b.toLowerCase())}` : 'ఆంధ్రప్రదేశ్ రాష్ట్ర రోడ్డు రవాణా సంస్థ'
+  text(ctx, title, 50, 21, `700 ${fitSize(ctx, title, '700', HEAD, ss ? 16 : 14, 9, tw)}px ${HEAD}`, T.bandText, 'left', tw)
+  text(ctx, sub, 50, 35, `9px ${SANS}`, T.bandSub, 'left', tw)
+  if (ss) {
+    ctx.fillStyle = T.ribbon; ctx.fillRect(0, 49, CW, 11)
+    text(ctx, 'FREE TRAVEL · NOT VALID ON AC SERVICES · ఏసీ సర్వీసుల్లో చెల్లదు', CW / 2, 57.5, `700 7px ${SANS}`, T.ribbonText, 'center', CW - 20)
+  }
 
   // photo
-  const px = 14, py = 60, pw = 82, ph = 102
+  const px = 14, py = 60 + off, pw = 82, ph = 102
   ctx.save(); rr(ctx, px, py, pw, ph, 5); ctx.clip()
   ctx.fillStyle = '#EDF1F8'; ctx.fillRect(px, py, pw, ph)
   if (photo) {
     const s = Math.max(pw / photo.width, ph / photo.height)
     const dw = photo.width * s, dh = photo.height * s
     ctx.drawImage(photo, px + (pw - dw) / 2, py + (ph - dh) / 2, dw, dh)
-  } else text(ctx, '👤', px + pw / 2, py + ph / 2 + 10, `30px ${SANS}`, C.mute, 'center')
+  } else text(ctx, '👤', px + pw / 2, py + ph / 2 + 10, `30px ${SANS}`, T.mute, 'center')
   ctx.restore()
-  rr(ctx, px + 1, py + 1, pw - 2, ph - 2, 5); ctx.strokeStyle = C.blue; ctx.lineWidth = 2; ctx.stroke()
-  text(ctx, 'PHOTO · ఫోటో', px + pw / 2, py + ph + 10, `500 6.5px ${SANS}`, C.mute, 'center')
+  rr(ctx, px + 1, py + 1, pw - 2, ph - 2, 5); ctx.strokeStyle = T.accent; ctx.lineWidth = 2; ctx.stroke()
+  text(ctx, 'PHOTO · ఫోటో', px + pw / 2, py + ph + 10, `500 6.5px ${SANS}`, T.mute, 'center')
 
   // QR (right)
-  const qs = 100, qx = CW - 14 - qs, qy = 58
+  const qs = 100, qx = CW - 14 - qs, qy = 58 + off
   drawQr(ctx, qrText, qx, qy, qs)
-  rr(ctx, qx - 0.5, qy - 0.5, qs + 1, qs + 1, 3); ctx.strokeStyle = C.border; ctx.lineWidth = 1; ctx.stroke()
-  text(ctx, 'Scan: name · gender · Aadhaar', qx + qs / 2, qy + qs + 10, `600 6.5px ${SANS}`, C.mute, 'center', qs + 10)
+  rr(ctx, qx - 0.5, qy - 0.5, qs + 1, qs + 1, 3); ctx.strokeStyle = T.border; ctx.lineWidth = 1; ctx.stroke()
+  text(ctx, 'Scan: name · gender · Aadhaar', qx + qs / 2, qy + qs + 10, `600 6.5px ${SANS}`, T.mute, 'center', qs + 10)
 
   // details (middle)
   const dx = px + pw + 12, dw = qx - 10 - dx, half = (dw - 8) / 2
-  let y = 66
+  let y = 66 + off
   y = field(ctx, dx, y, dw, 'NAME', 'పేరు', pass.holder_name, { big: true }) + 6
   // pass type is in the gold badge above, so the body carries gender and validity side by side
   field(ctx, dx, y, half, 'GENDER', 'లింగం', genderLabel(pass.gender))
@@ -215,41 +251,42 @@ export async function renderIdCard(pass: any, type: CardLabels, cityLabel = 'VIS
 
   // pass ID + issuing authority
   const sy = 196
-  ctx.fillStyle = C.border; ctx.fillRect(14, sy - 12, CW - 28, 0.8)
-  text(ctx, 'PASS ID · పాస్ ఐడీ', 14, sy + 2, `500 7px ${SANS}`, C.mute)
-  text(ctx, pass.pass_id || '—', 14, sy + 18, `700 13px ${MONO}`, C.text, 'left', 230)
-  text(ctx, 'Depot Manager', CW - 14, sy + 6, `700 11px ${HEAD}`, C.blue, 'right')
-  ctx.fillStyle = C.mute; ctx.fillRect(CW - 14 - 72, sy + 9, 72, 0.8)
-  text(ctx, 'Issuing Authority', CW - 14, sy + 19, `500 7px ${SANS}`, C.mute, 'right')
+  ctx.fillStyle = T.border; ctx.fillRect(14, sy - 12, CW - 28, 0.8)
+  text(ctx, 'PASS ID · పాస్ ఐడీ', 14, sy + 2, `500 7px ${SANS}`, T.mute)
+  text(ctx, pass.pass_id || '—', 14, sy + 18, `700 13px ${MONO}`, T.text, 'left', 230)
+  text(ctx, 'Depot Manager', CW - 14, sy + 6, `700 11px ${HEAD}`, T.accent, 'right')
+  ctx.fillStyle = T.mute; ctx.fillRect(CW - 14 - 72, sy + 9, 72, 0.8)
+  text(ctx, 'Issuing Authority', CW - 14, sy + 19, `500 7px ${SANS}`, T.mute, 'right')
   if (expired) {
     ctx.save(); ctx.translate(CW - 160, sy + 10); ctx.rotate(-0.12)
-    rr(ctx, -34, -9, 68, 17, 3); ctx.strokeStyle = C.red; ctx.lineWidth = 1.5; ctx.stroke()
-    text(ctx, 'EXPIRED', 0, 4, `800 10px ${HEAD}`, C.red, 'center'); ctx.restore()
+    rr(ctx, -34, -9, 68, 17, 3); ctx.strokeStyle = T.danger; ctx.lineWidth = 1.5; ctx.stroke()
+    text(ctx, 'EXPIRED', 0, 4, `800 10px ${HEAD}`, T.danger, 'center'); ctx.restore()
   }
 
   // footer
-  ctx.fillStyle = C.blue; ctx.fillRect(0, CH - 22, CW, 22)
-  text(ctx, 'NON-TRANSFERABLE · బదిలీ చేయరాదు', 16, CH - 8, `500 8px ${SANS}`, 'rgba(255,255,255,0.88)')
-  text(ctx, 'FRONT · ముందు వైపు', CW - 16, CH - 8, `700 8px ${SANS}`, C.gold, 'right')
-  const front = await finish(cv, ctx)
+  ctx.fillStyle = T.foot; ctx.fillRect(0, CH - 22, CW, 22)
+  text(ctx, 'NON-TRANSFERABLE · బదిలీ చేయరాదు', 16, CH - 8, `500 8px ${SANS}`, T.footText)
+  text(ctx, 'FRONT · ముందు వైపు', CW - 16, CH - 8, `700 8px ${SANS}`, T.footAccent, 'right')
+  const front = await finish(cv, ctx, T)
 
   // ── BACK ───────────────────────────────────────────────────────────────────
-  ;({ cv, ctx } = newCard())
-  ctx.fillStyle = C.navy; ctx.fillRect(0, 0, CW, 28)
-  ctx.fillStyle = C.gold; ctx.fillRect(0, 28, CW, 3)
-  text(ctx, 'CONDITIONS OF USE · వినియోగ నిబంధనలు', 16, 19, `700 12px ${HEAD}`, '#fff', 'left', CW - 32)
+  ;({ cv, ctx } = newCard(T))
+  INK = T          // another card may have rendered while the front was being encoded
+  ctx.fillStyle = T.backHead; ctx.fillRect(0, 0, CW, 28)
+  ctx.fillStyle = T.stripe; ctx.fillRect(0, 28, CW, 3)
+  text(ctx, ss ? 'STREE SHAKTI CARD · CONDITIONS OF USE · వినియోగ నిబంధనలు' : 'CONDITIONS OF USE · వినియోగ నిబంధనలు', 16, 19, `700 12px ${HEAD}`, T.backHeadText, 'left', CW - 32)
   const fw = CW - 32, zw = fw - 206
   y = 44
   const zy = field(ctx, 16, y, zw, 'ZONE OF VALIDITY', 'జోన్', pass.zone || pass.route || '—', { lines: 2 })
   field(ctx, 16 + zw + 10, y, 98, 'DATE OF BIRTH', 'పుట్టిన తేదీ', fmtDate(pass.dob))
   field(ctx, 16 + zw + 110, y, 96, 'ISSUED ON', 'జారీ తేదీ', fmtDate(pass.valid_from))
   y = Math.max(zy, y + 22) + 9
-  text(ctx, `✓ Aadhaar verified · ends ${pass.aadhaar_last4 || '****'}`, 16, y, `600 8.5px ${SANS}`, C.green)
+  text(ctx, `✓ Aadhaar verified · ends ${pass.aadhaar_last4 || '****'}`, 16, y, `600 8.5px ${SANS}`, T.ok)
   y += 5
   if (pass.pass_type === 'stree_shakti') {
-    rr(ctx, 16, y, fw, 17, 4); ctx.fillStyle = '#FFF3E0'; ctx.fill(); ctx.strokeStyle = '#FFB74D'; ctx.lineWidth = 1; ctx.stroke()
+    rr(ctx, 16, y, fw, 17, 4); ctx.fillStyle = T.noticeBg; ctx.fill(); ctx.strokeStyle = T.noticeLine; ctx.lineWidth = 1; ctx.stroke()
     text(ctx, 'NOT VALID ON AC SERVICES · ఏసీ సర్వీసుల్లో చెల్లదు · City Ordinary, Metro Express and Express only',
-         22, y + 11.5, `700 7.5px ${SANS}`, '#9A6700', 'left', fw - 12)
+         22, y + 11.5, `700 7.5px ${SANS}`, T.noticeText, 'left', fw - 12)
     y += 21
   }
   const rules: [string, string][] = [
@@ -264,21 +301,21 @@ export async function renderIdCard(pass: any, type: CardLabels, cityLabel = 'VIS
     let ry = startY
     const lh = 10.5 * k, en = `500 ${8.5 * k}px ${SANS}`, te = `400 ${8 * k}px ${SANS}`
     rules.forEach(([e, t], i) => {
-      if (paint) text(c, `${i + 1}.`, 16, ry + 8 * k, `600 ${8.5 * k}px ${SANS}`, C.text)
-      ry = wrap(c, e, 28, ry + 8 * k, fw - 12, lh, en, C.text, 2) - 8 * k
-      ry = wrap(c, t, 28, ry + 8 * k, fw - 12, lh, te, C.mute, 1) - 8 * k + 3 * k
+      if (paint) text(c, `${i + 1}.`, 16, ry + 8 * k, `600 ${8.5 * k}px ${SANS}`, T.text)
+      ry = wrap(c, e, 28, ry + 8 * k, fw - 12, lh, en, T.text, 2) - 8 * k
+      ry = wrap(c, t, 28, ry + 8 * k, fw - 12, lh, te, T.mute, 1) - 8 * k + 3 * k
     })
     return ry
   }
   y += 4
   const k = [1, 0.93, 0.86, 0.8, 0.74].find(f => drawRules(f, y, scratch, false) <= hy - 3) ?? 0.74
   drawRules(k, y, ctx, true)
-  rr(ctx, 16, hy, fw, 22, 5); ctx.fillStyle = C.light; ctx.fill()
-  text(ctx, 'Helpline · హెల్ప్‌లైన్: 0866-2570005 · apsrtc.ap.gov.in', 24, hy + 14.5, `600 8.5px ${SANS}`, C.blue, 'left', fw - 16)
-  ctx.fillStyle = C.blue; ctx.fillRect(0, CH - 22, CW, 22)
-  text(ctx, 'If found, return to the nearest APSRTC depot', 16, CH - 8, `500 8px ${SANS}`, 'rgba(255,255,255,0.88)', 'left', CW - 140)
-  text(ctx, 'BACK · వెనుక వైపు', CW - 16, CH - 8, `700 8px ${SANS}`, C.gold, 'right')
-  const back = await finish(cv, ctx)
+  rr(ctx, 16, hy, fw, 22, 5); ctx.fillStyle = T.helpBg; ctx.fill()
+  text(ctx, 'Helpline · హెల్ప్‌లైన్: 0866-2570005 · apsrtc.ap.gov.in', 24, hy + 14.5, `600 8.5px ${SANS}`, T.helpText, 'left', fw - 16)
+  ctx.fillStyle = T.foot; ctx.fillRect(0, CH - 22, CW, 22)
+  text(ctx, 'If found, return to the nearest APSRTC depot', 16, CH - 8, `500 8px ${SANS}`, T.footText, 'left', CW - 140)
+  text(ctx, 'BACK · వెనుక వైపు', CW - 16, CH - 8, `700 8px ${SANS}`, T.footAccent, 'right')
+  const back = await finish(cv, ctx, T)
 
   return { front, back, photoMissing: !!pass.photo_url && !photo, qrText }
 }
